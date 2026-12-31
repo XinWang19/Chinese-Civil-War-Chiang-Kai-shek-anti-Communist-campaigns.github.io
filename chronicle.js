@@ -21,6 +21,8 @@ const Chronicle=((W,T)=>{
      if(!seen.has(id))result.push({id,title,office,body,urgent})
    }
    if(a.t+1===Infra.riverWeek&&!seen.has('huayuankou'))result.push(river())
+   if(a.northeastVacated)send('passOpen','关外撤空，平津戒备','国防部作战厅',
+     '最后一支关外机动部队已奉手令调入关内。北宁路沿线只余各站守备队，参谋处判断林彪部可能提前南下。平津来电请速调预备队，掩护铁路两翼。',true)
    if(won('宣化店'))send('xuan','宣化店接收记','中原前线指挥所',
      '先头部队已进驻宣化店。各哨送来的口供，有说大队向西，有说分股往南。参谋处暂将占领市镇与歼敌战果分列两项，俟各路会报再核。')
    if(won('张家口'))send('zhang','张家口捷电','平绥铁路局',
@@ -64,7 +66,8 @@ const Chronicle=((W,T)=>{
    if(pingjin&&(fell('北平')||fell('天津'))){
      const peace=a.defection?.peace&&a.defection.handover&&a.defection.place==='北平'
      send('pingjin','平津战局 · 两城易手','华北联络处',
-       (peace?'傅作义所部已在北平办理交接，城防随之移交。':'北平、天津现均不在我军手中。')+'平津间的军用电话已撤线。往日每晚送到的两份城防日报，今后只剩各地收容站的零星来电。',true)
+       (peace?'傅作义所部已在北平办理交接，城防随之移交。':'北平、天津现均不在我军手中。')+
+       (seen.has('passOpen')?'平津间的电话已断。平汉、津浦两线同时催请援兵，各地都在争调最后几列军车。':'平津间的军用电话已撤线。往日每晚送到的两份城防日报，今后只剩各地收容站的零星来电。'),true)
    }
    if(!lost('南京')&&northeast&&lost('徐州')&&pingjin&&seen.has('pingjin'))send('peace','南京和议声起','侍从室',
      '各界请和电报连日送抵南京。有人主张即派代表北上，有人请先把江防部署妥当。两份呈文，一份谈停战地点，一份列沿江炮位，均候钧阅。')

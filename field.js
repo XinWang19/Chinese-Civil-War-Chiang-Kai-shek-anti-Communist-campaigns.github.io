@@ -38,19 +38,53 @@ const Field=((W)=>{
      }
    }
  }
- // 1949 年起，东野两部沿陆路入关。按原部队识别，改称四野后沿用当前位置。
+ // 通常从 1949 年起两路入关。提前调动也沿用原棋子，不能另造一支四野。
  // 限定南下通路，避免因西部地图节点较疏而绕行陕北，也不为后方易手而整军折返。
  const corridor=c=>c.zone==='东北'||['内蒙古','河北','山东','河南','湖北','湖南','广东','广西'].includes(c.prov)
  const sector=c=>c.zone==='华南'?2:c.zone==='中原'?1:0
+ const lin=index('林彪')
  const axes=new Map([
-   [index('林彪'),['天津','北平','郑州','武汉','长沙','广州']],
+   [lin,['天津','北平','郑州','武汉','长沙','广州']],
    [index('萧劲光'),['北平','天津','邯郸','信阳','武汉','桂林','南宁']]
  ])
- const onOffensive=(t,i)=>t>=131&&axes.has(i)
+ const onOffensive=(t,i,earlyPass)=>axes.has(i)&&(t>=131||earlyPass!=null&&t>=earlyPass)
  // 通辽等三处虽划入华北战区，仍在关外。以接战地为准，不能仅凭战区名称判断。
  const inland=c=>c.zone!=='东北'&&c.zone!=='台湾'&&!['通辽','海拉尔','赤峰'].includes(c.name)
+ // 提前入关只由成功的强制调防解锁。原部覆没、失散或仍在隐蔽时不能额外行军。
+ const rush=(s,u)=>s.earlyPass!=null&&s.t>=s.earlyPass&&axes.has(u?.i)&&u.red&&u.n>0&&!(u.scatterUntil>s.t||u.regroupUntil>s.t)
+ const assault=u=>u.i===lin?3.5:2.2
+ // 先压平津，再向有驻军的据点追击。按陆路层数选取目标，优先封住守军唯一的退路。
+ // 只返回相邻的一步，前方的敌城必须逐座攻下。华北未定时先在本区寻歼。
+ function pursuit(s,u,northHeld){
+   const first=axes.get(u.i).slice(0,2).find(name=>!s.red[N[name].id])
+   if(first)return nextHop(u.loc,N[first].id,corridor)
+   const posts=new Set(),gates=new Set()
+   for(const v of s.units){
+     if(!v.n||v.red)continue
+     posts.add(v.loc)
+     const exits=C[v.loc].links.filter(k=>!s.red[k])
+     if(exits.length===1)gates.add(exits[0])
+   }
+   const queue=[u.loc],steps=new Map([[u.loc,0]]),via=new Map()
+   let best,score=Infinity
+   for(const id of queue){
+     const d=steps.get(id),c=C[id]
+     if(d>=score)break
+     if(!s.red[id]&&(northHeld||c.zone==='华北')){
+       const value=d+(gates.has(id)?0:posts.has(id)?2:c.major?12:14)
+       if(value<score){score=value;best=via.get(id)}
+     }
+     for(const k of c.links){
+       if(steps.has(k)||!inland(C[k])&&inland(c))continue
+       steps.set(k,d+1)
+       via.set(k,via.get(id)??k)
+       queue.push(k)
+     }
+   }
+   return best
+ }
  function offensive(s,u){
-   if(!onOffensive(s.t,u.i)||!u.red||!u.n||u.scatterUntil>s.t||!s.red[u.loc])return
+   if(!onOffensive(s.t,u.i,s.earlyPass)||!u.red||!u.n||u.scatterUntil>s.t||!s.red[u.loc])return
    const front=sector(C[u.loc])
    const target=axes.get(u.i).find(name=>!s.red[N[name].id]&&sector(N[name])>=front)
    if(target)return nextHop(u.loc,N[target].id,corridor)
@@ -149,6 +183,6 @@ const Field=((W)=>{
    intel.file(v,c,'contact',own,hit)
    log(place+'方面，'+v.name+'一部在'+c.name+'外围接战，'+(protectedLine?'在掩护下收拢。':'先头部队受损，主力尚在。'))
  }
- return {replenish,recover,march,contact,offensive,onOffensive,inland}
+ return {replenish,recover,march,contact,offensive,onOffensive,inland,rush,assault,pursuit}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Field
