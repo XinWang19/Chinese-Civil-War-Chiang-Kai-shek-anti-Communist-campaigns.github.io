@@ -6,6 +6,8 @@ const intents=Object.freeze({...G.intents,move:'点名一支部队调往指定�
  supervise:'委员长亲自到一支国军部队督战，增强下周的手令控制度',
  sweep:'命令一支驻军在本地扫荡',conscript:'命令一支驻军在当地强征壮丁',scorch:'命令一个战区实行焦土撤退'})
 const reject=()=>({error:refusal})
+// “保存实力”等也会生成收缩选项，只有手令中明确的撤兵用语才代表主动撤军。
+const withdrawal=/往回缩一缩|往回收|往回拉|撤下来|退下来|后撤|南撤|撤离|撤退|撤出|撤回|撤往|撤到|撤至|撤入|撤兵|回撤|撤下|撤走|撤军|撤防|退[守往回兵出却至入]|收缩|转进|后移|放弃|退到|往回撤|往后撤|后退|撤$|缩短战线|撤向/
 // 行动必须有动词依据。仅提到兵力、台湾、情报或防线，不能代拟命令。
 const rules={
  supervise:/(?:亲自|亲临|亲赴)?督战/,
@@ -21,7 +23,7 @@ const rules={
  trust:/稳住各部|准许自行联络|笼络|安抚|犒赏|抚恤|拉拢|慰问|收买|嘉奖|升官|奖赏|提拔|鼓舞|抚慰|激励|稳住军心|稳定军心|保留建制|电慰/,
  scan:/重查联络网|查山路|摸摸底|刺探|搜山|打探消息|侦[察查]|侦搜|搜查|搜索|搜捕|搜剿|搜寻|搜集情报|查缉|清查|排查|探明|摸清|警戒|侦测|追查|追踪|查明|探查|打探|查探|打听|派出斥候|加强情报|侦知/,
  save:/集中军资|征集军粮|征集军需|筹点钱|筹点军费|筹[措集款粮钱办]|征[收集调]物资|征[粮税款]|节[约省]|攒钱|募捐|开源|加税|囤积|省钱|凑钱|筹(?=军费|军需|粮饷)|就地征集|紧缩开支|加征军粮/,
- pull:/^集中兵力$|收兵保关中|抢运部队出关|撤向出海口|让出道路|往回缩一缩|往回收|往回拉|撤下来|退下来|保存实力|保全主力|避开锋芒|后撤|撤离|撤退|撤出|撤回|撤往|撤到|撤兵|回撤|后撤|撤下|撤走|撤军|退[守往回兵出却至]|收缩|保存|转进|后移|放弃|避战|避其锋芒|回防|退到|往回撤|往后撤|后退|撤$|缩短战线|收拢|设法突围|撤向|保全|转向/,
+ pull:new RegExp(withdrawal.source+'|^集中兵力$|收兵保关中|抢运部队出关|撤向出海口|让出道路|保存实力|保全主力|避开锋芒|保存|避战|避其锋芒|回防|收拢|设法突围|保全|转向'),
  hold:/占住山口|筑垒|戒备要地|守住仓廪|守住防线|守住阵地|守好阵地|守卫要地|寸步不让|守住城池|保卫家园|就地防御|原地不动|稳固|加强防务|守住一线|构筑防线|固守|防守|防御|设防|布防|坚守|守住|保卫|死守|驻守|回守|据守|守城|堵住|按兵不动|稳住|守好|保住|守卫|原地待命|封控|扼守|构筑|修筑|巩固|加固|严防|守牢|守稳|守到底|原地防守|守$|守路保站|保护|稳守|寸土不让/,
  aid:/增[援兵]|支援|驰援|调兵|派兵|派援军|援助|增派|救援|援救|调集援军/,
  rest:/赶运冬装|留车队运冬装|休息一下|休养生息|休息几天|缓一缓|休养|补足|歇口气|休息一会儿|休整一番|整[训补编军顿休]|休[息整养]|补[充给兵齐]|换装|训练|扩军|调拨|修整|练兵|轮休|歇息|休养生息|休憩|喘口气|歇一歇|歇歇|养精蓄锐|拨发装备|增拨军需|慰劳部队|补足缺额|(?:送些|送去|多送些|送点|送一批|送一些|运送)(?:粮食|军粮|装备|武器|弹药|物资|军需)/,
@@ -34,6 +36,7 @@ const moving=/调往|开往|进驻|调至|转移|移师|调到|前往|调去|驻
 const places=[...W.cities.map(c=>c.name),...W.zones,...Object.values(W.atlas).flatMap(Object.keys),
  '朝鲜边境','中朝边境','朝鲜','鸭绿江','关外','辽沈','平津','北京','江南','淮海','鄂西北','豫南','皖中','皖北','平汉线南段','大别山','黄河渡口','淮河渡口','豫皖','陕南','陕北','关中','苏北','苏中','沂蒙山','鲁西南','石门','大连','旅顺','旅大']
 const terms=[
+ '关内 山海关 东三省 东北三省 大撤退 全员',
  '驻地 当地 本城 本部 执行 实行 采取 推行 时 亲自 亲赴 亲临 强令',
  '缺额 我建议 建议 准予 同意 他们的 战区内 一下子 让他们 全力以赴 兵力不足 耗损 伤亡惨重 尽快 这里的 往回 立马 断然 彻底 以此为重 为主 眼下 马上 给咱们 再让 原计划 仓廪 守路 山路 运输机 联络网 保证 残兵 要塞 前哨 江防 城池 第一线 地带 地点 收缩一下 先行 全面展开 才能 转为 组织 由其 恢复 建立 车队',
  '将士们 战士们 战士 官兵们 北方 南方 部属 第二道 第一道 下一道 有序 本地 再次 赶快 加强防御 牢牢守住 各路大军 集中兵力 各战区 继续保持 现行 命 各级 我方 速令 调集 派遣 现命 就地 抓紧 驻扎在 现驻 不要再 原地不动',
@@ -51,6 +54,8 @@ const terms=[
 const words=[...new Set([...places,...terms])].sort((a,b)=>b.length-a.length)
 const vocabulary=new RegExp([...Object.values(rules).map(r=>r.source),moving.source,...words].join('|'),'gu')
 const normalize=text=>text.normalize('NFKC').replace(/\s/g,'').replace(/黑龙江省?/g,'黑龙江')
+ .replace(/山海关以?内/g,'关内').replace(/撤退回/g,'撤回').replace(/撤守/g,'撤退')
+ .replace(/调[回入](?=关内)/g,'撤回')
 function identify(text,t,units){
  if(typeof text!=='string'||text.length>160)return {invalid:true,act:null}
  const raw=normalize(text)
@@ -64,11 +69,14 @@ function identify(text,t,units){
  let city=cities[0]
  if(!city&&/黑龙江/.test(clean))city=W.byName.哈尔滨
  if(!city&&/朝鲜|中朝|鸭绿江/.test(clean))city=W.byName.丹东
- const area=clean.replace(/鄂西北|豫南|皖[中北]|平汉线南段|大别山|黄河渡口|淮河渡口|豫皖/g,'中原').replace(/陕南|陕北|关中/g,'西北').replace(/苏北|苏中|沂蒙山|鲁西南/g,'华东').replace(/石门/g,'华北')
+ // “从东北撤回华北”是一道撤退令。只在有明确撤退方向时容许起点、终点跨区。
+ const inward=/(?:[往到至向]|[撤退][回守入]|回防|转进|撤退)(?:山海关|关内|华北|平津|北平|北京|天津|唐山|秦皇岛|承德)/.test(rest)
+ const area=clean.replace(/东三省|关外|辽沈/g,'东北').replace(/鄂西北|豫南|皖[中北]|平汉线南段|大别山|黄河渡口|淮河渡口|豫皖/g,'中原').replace(/陕南|陕北|关中/g,'西北').replace(/苏北|苏中|沂蒙山|鲁西南/g,'华东').replace(/石门/g,'华北')
  const zones=W.regions.filter(z=>area.includes(z))
- const zone=zones[0]||city?.zone||W.regions.find(z=>Object.keys(W.atlas[z]).some(n=>clean.includes(n)))||(/关外|辽沈/.test(clean)?'东北':/平津|北京/.test(clean)?'华北':/江南|淮海/.test(clean)?'华东':null)
+ const zone=zones[0]||city?.zone||W.regions.find(z=>Object.keys(W.atlas[z]).some(n=>clean.includes(n)))||(/关内|山海关/.test(clean)?'东北':/平津|北京/.test(clean)?'华北':/江南|淮海/.test(clean)?'华东':null)
  // 先合并单个军令中的复合用语，仍要检查同一句中是否另有第二项行动。
- const action=rest.replace(/[,。;、!]/g,'')
+ const clause=rest.replace(/转移(?=[^,。;、!]*[到至回入向往]关内)/g,'撤退').replace(/[,。;、!]/g,'')
+ const action=clause
    .replace(/拨发补充兵|补充兵员|补充现有部队/g,'紧急征补')
    .replace(/撤往台湾|撤到台湾|撤去台湾|增派运输机/g,'转运')
    .replace(/稳住军心|稳住各部|准许自行联络/g,'安抚')
@@ -76,14 +84,20 @@ function identify(text,t,units){
    .replace(/撤向出海口/g,'撤退')
    .replace(/焦土(?:政策)?(?:撤退|后撤|收缩)|(?:撤退|后撤|收缩)(?:时)?(?:执行|实行|采取)?焦土(?:政策)?/g,'焦土')
  const matches=Object.keys(rules).filter(a=>rules[a].test(action))
- if(city&&action.includes('守'+city.name)&&!matches.includes('hold'))matches.push('hold')
+ if(city&&action.replace(/退守/g,'').includes('守'+city.name)&&!matches.includes('hold'))matches.push('hold')
  if(city&&action.includes('攻'+city.name)&&!matches.includes('push'))matches.push('push')
  if(people.length&&moving.test(action))matches.push('move')
- const ambiguous=matches.length>1||people.length>1||cities.length>1||zones.length>1||!!(city&&zones.length&&city.zone!==zone)
+ const retreat=['pull','scorch'].includes(matches[0])&&withdrawal.test(clause)
+ const crossing=retreat&&inward&&zone==='东北'
+ const ambiguous=matches.length>1||people.length>1||cities.length>1||
+   zones.length>1&&!(crossing&&zones.length===2&&zones.includes('华北'))||
+   !!(city&&zones.length&&city.zone!==zone&&!(crossing&&city.zone==='华北'))
  const invalid=!!unknown||!clean||ambiguous||matches.length!==1||enemy||
+   (/关内|山海关/.test(rest)&&!retreat)||
+   (retreat&&/(?:撤退|撤|退|转进)[往到回至向守入](?:东北|关外|东三省|辽沈)/.test(rest))||
    (!city&&!zone&&!people.length&&/^[攻打守撤]+$/.test(action))||
    (matches[0]!=='ship'&&/台湾|台海/.test(clean))
- return {act:invalid?null:matches[0],zone,city,uid:people[0],premature,invalid,ambiguous}
+ return {act:invalid?null:matches[0],zone,city,uid:people[0],premature,invalid,ambiguous,retreat,inward}
 }
 function parse(s,text,online){
  if(typeof text!=='string'||text.length>160)return reject()
@@ -119,6 +133,7 @@ function parse(s,text,online){
  if(act==='scorch'){
    if(uid!=null||!W.regions.includes(info.zone))return {error:'焦土撤退须指定一个战区。'}
    const o={...G.strategy('pull',info.zone,'焦土撤退','战区收缩四周，仅本周撤出的驻地执行焦土政策'),scorch:true}
+   if(info.zone==='东北'&&info.retreat)o.withdrawNE=true
    const error=G.validate(s,o)
    return error?{error}:{o}
  }
@@ -140,12 +155,27 @@ function parse(s,text,online){
  const z=(act==='ship'&&info.zone==='台湾'?null:info.zone)||(u?G.region(u):G.briefing(s).z)
  if(u&&!['trust'].includes(act)){
  if(!['push','move','pull','hold','rest'].includes(act))return {error:'请以战区名义部署，或从将领档案选择本部可执行的手令。'}
+ if(info.retreat&&G.outsidePass(u)){
+   if(!u.n||u.red)return {error:'该部已不在国军现役序列。'}
+   if(info.zone&&info.zone!=='东北'&&info.zone!==G.region(u)&&!info.inward)return {error:'该部未驻扎在指定战区。'}
+   const next=city&&!info.inward&&city.id!==u.loc?city.id:G.withdrawalStep(s,u)
+   if(next==null)return {error:'该部通往关内的退路已断，请先打通交通线。'}
+   const o=G.direct(u,'move',next)
+   o.withdrawNE=true
+   o.title=u.leader+' · 撤至'+W.cities[next].name
+   return {o}
+ }
  if(['push','move','pull'].includes(act)&&!city)return {error:'点名调动时，请写明相邻城市。'}
  if(['rest','hold'].includes(act)&&city&&u.loc!==city.id)act='move'
  return {o:G.direct(u,act==='push'?'strike':['move','pull'].includes(act)?'move':'guard',city?.id)}
  }
  if(!W.regions.includes(z))return {error:'该地不设陆战区。调动人员时可使用「转运赴台」。'}
  const o=G.strategy(act,z)
+ if(info.retreat&&info.zone==='东北'){
+   o.withdrawNE=true
+   o.title='东北撤军'
+   o.desc='沿己方交通线逐站撤向关内，改令即止'
+ }
  if(act==='push'&&city){
  o.target=city.id;o.title='向'+city.name+'方向进攻'
  if(G.fortress(city))o.desc='进攻风险极高，签发前须复核'

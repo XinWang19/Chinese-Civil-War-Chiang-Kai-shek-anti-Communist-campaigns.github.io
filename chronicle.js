@@ -21,8 +21,12 @@ const Chronicle=((W,T)=>{
      if(!seen.has(id))result.push({id,title,office,body,urgent})
    }
    if(a.t+1===Infra.riverWeek&&!seen.has('huayuankou'))result.push(river())
+   if(a.withdrawNE&&a.act==='pull'&&!a.northeastVacated)send('withdrawNE','东北撤军令下达','国防部作战厅',
+     '东北方面电，撤军手令已达。北宁路各站正调集车辆，沿途守备请派兵接应。撤退各部须逐站呈报位置，收容掉队官兵。',true)
    if(a.northeastVacated)send('passOpen','关外撤空，平津戒备','国防部作战厅',
-     '最后一支关外机动部队已奉手令调入关内。北宁路沿线只余各站守备队，参谋处判断林彪部可能提前南下。平津来电请速调预备队，掩护铁路两翼。',true)
+     '最后一支关外机动部队已经撤入关内。各站守备仍须逐一查报，平津方面已令沿线加强警戒。',true)
+   if(a.northeastSecured)send('northeastSecured','东北全境易手','北宁路沿线观察所',
+     '东北各站相继失去联络，最后一处据点亦已易手。据前哨报，敌军正在收拢部队、补充军需。关内尚无接战确报。',true)
    if(won('宣化店'))send('xuan','宣化店接收记','中原前线指挥所',
      '先头部队已进驻宣化店。各哨送来的口供，有说大队向西，有说分股往南。参谋处暂将占领市镇与歼敌战果分列两项，俟各路会报再核。')
    if(won('张家口'))send('zhang','张家口捷电','平绥铁路局',

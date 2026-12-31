@@ -50,7 +50,25 @@ const Field=((W)=>{
  const onOffensive=(t,i,earlyPass)=>axes.has(i)&&(t>=131||earlyPass!=null&&t>=earlyPass)
  // 通辽等三处虽划入华北战区，仍在关外。以接战地为准，不能仅凭战区名称判断。
  const inland=c=>c.zone!=='东北'&&c.zone!=='台湾'&&!['通辽','海拉尔','赤峰'].includes(c.name)
- // 提前入关只由成功的强制调防解锁。原部覆没、失散或仍在隐蔽时不能额外行军。
+ const northeastArmy=u=>axes.has(u?.i)
+ // 撤空后逐站接收尚未易手的东北据点。不能穿过关内抄近路，也不凭空变更整片地图。
+ function occupationStep(s,u){
+   if(!s.red[u.loc]&&C[u.loc].zone==='东北')return u.loc
+   const queue=[u.loc],first=new Map([[u.loc,null]])
+   for(const from of queue){
+     for(const id of C[from].links){
+       if(first.has(id)||inland(C[id]))continue
+       const step=first.get(from)??id
+       if(!s.red[id]){
+         if(C[id].zone==='东北')return step
+         continue
+       }
+       first.set(id,step)
+       queue.push(id)
+     }
+   }
+ }
+ // 提前入关沿用原部，覆没、失散或仍在隐蔽时不能额外行军。
  const rush=(s,u)=>s.earlyPass!=null&&s.t>=s.earlyPass&&axes.has(u?.i)&&u.red&&u.n>0&&!(u.scatterUntil>s.t||u.regroupUntil>s.t)
  const assault=u=>u.i===lin?3.5:2.2
  // 先压平津，再向有驻军的据点追击。按陆路层数选取目标，优先封住守军唯一的退路。
@@ -84,7 +102,7 @@ const Field=((W)=>{
    return best
  }
  function offensive(s,u){
-   if(!onOffensive(s.t,u.i,s.earlyPass)||!u.red||!u.n||u.scatterUntil>s.t||!s.red[u.loc])return
+   if(s.passPlan||!onOffensive(s.t,u.i,s.earlyPass)||!u.red||!u.n||u.scatterUntil>s.t||!s.red[u.loc])return
    const front=sector(C[u.loc])
    const target=axes.get(u.i).find(name=>!s.red[N[name].id]&&sector(N[name])>=front)
    if(target)return nextHop(u.loc,N[target].id,corridor)
@@ -183,6 +201,6 @@ const Field=((W)=>{
    intel.file(v,c,'contact',own,hit)
    log(place+'方面，'+v.name+'一部在'+c.name+'外围接战，'+(protectedLine?'在掩护下收拢。':'先头部队受损，主力尚在。'))
  }
- return {replenish,recover,march,contact,offensive,onOffensive,inland,rush,assault,pursuit}
+ return {replenish,recover,march,contact,offensive,onOffensive,inland,northeastArmy,occupationStep,rush,assault,pursuit}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Field

@@ -20,7 +20,7 @@ function start(seed=Math.floor(Math.random()*4294967296)){
 }
 // 旧档只从原报中有明确番号和接战地点的电文补记。行军、改称和战后地图均不能作为证据。
 function restoreCrossing(s){
- if(!s?.log?.length||s.t<=(s.earlyPass??131)||s.log.some(a=>a.crossing))return
+ if(!s?.log?.length||s.passPlan||s.t<=(s.earlyPass??131)||s.log.some(a=>a.crossing))return
  for(let i=s.log.length-1;i>=0;i--){
    const a=s.log[i]
    if(a.t<(s.earlyPass??131))continue
@@ -71,15 +71,34 @@ const surrounded=(s,u)=>s.red[u.loc]===u.red&&!exits(s,C[u.loc],u.red).length
 // 督战只改变下一周手令的服从判定。战报、军法令和自行易帜仍取常设控制度。
 const supervised=u=>!!u?.n&&!u.red&&u.supervised!=null&&u.supervised===u.leader
 const microControl=u=>Math.min(100,u.ctrl+(supervised(u)?10:0))
-// 与复核框共用强令门槛。只在辽沈战役前强令最后一支关外驻军调入关内时预警。
-// 关外含通辽、赤峰、海拉尔。战区收缩、增援、自主机动及战损均不会进入这条路径。
+// 通辽、赤峰、海拉尔虽属华北战区，地理上仍在关外。
+const outsidePass=u=>C[u.loc].zone!=='台湾'&&!H.inland(C[u.loc])
+const northeastHeld=s=>C.every(c=>c.zone!=='东北'||s.red[c.id])
+const restWeeks=4
+// 从本部驻地沿己方交通线找最近的入关通路。只返回第一站，不隔城调兵。
+function withdrawalStep(s,u){
+ const queue=[u.loc],first=new Map([[u.loc,null]])
+ for(const from of queue){
+   for(const to of exits(s,C[from],false)){
+     if(first.has(to))continue
+     const step=first.get(from)??to
+     if(H.inland(C[to]))return step
+     first.set(to,step)
+     queue.push(to)
+   }
+ }
+}
+// 仅供复核和识别玩家撤军意图，实际入关须另核撤离、占领和休整进度。
 function abandonsNortheast(s,o){
- if(o.act!=='move'||o.uid==null||s.t>=115||s.earlyPass!=null)return false
+ if(s.t>=115||s.earlyPass!=null)return false
+ if(o.act==='pull')return o.withdrawNE===true&&o.z==='东北'&&o.uid==null&&live(s).some(outsidePass)
+ if(o.act!=='move'||o.uid==null)return false
  const u=s.units[o.uid],to=C[o.target]
- if(!u?.n||u.red||microControl(u)>=80||!to||!H.inland(to)||s.red[to]||!C[u.loc].links.includes(o.target))return false
+ if(!u?.n||u.red||!outsidePass(u)||!to||s.red[to]||!C[u.loc].links.includes(o.target))return false
+ if(o.withdrawNE===true)return true
+ if(microControl(u)>=80||!H.inland(to))return false
  if(region(u)!=='东北'&&N[roster[u.i][2]].zone!=='东北')return false
- const outside=v=>C[v.loc].zone!=='台湾'&&!H.inland(C[v.loc])
- return outside(u)&&!live(s).some(v=>v!==u&&outside(v))
+ return !live(s).some(v=>v!==u&&outsidePass(v))
 }
 const risk=u=>microControl(u)>=80?0:clamp(Math.round((80-microControl(u))*.96+Math.max(0,55-u.mor)*.38),8,85)
 const refusesOnFailure=u=>W.refuseOnFailure.has(u.leader)
@@ -222,6 +241,9 @@ function briefing(s){
  }
  const campaign=special&&entry===special
  const choices=line.split('|').map(v=>{const [,act,label]=v.match(/^([a-z]+)(.+)$/);return strategy(act,z,label,campaign&&troops(s,z).length?F.policies[act]:null)})
+ if(z==='东北'&&(s.orders.东北?.withdrawNE||s.passPlan)&&!choices.some(o=>o.act==='keep')){
+   choices[2]=strategy('keep',z,s.passPlan?'维持关内布防':'继续执行撤军令','沿用原令，不另调援军')
+ }
  if(alert&&alert.z===z)for(const o of choices){
    if(o.act==='trust')o.desc='提高控制度与士气，四周内不会自行倒戈'
    if(o.act==='pull')o.desc='向后方转进，本周倒戈风险降低 45%'
@@ -264,6 +286,7 @@ function validate(s,o){
  if(o.act==='audit'&&!R.hasPending(s,o))return '暂无相应的待核战报'
  if(reliefTypes.includes(o.act)&&!relief(s,o.rebuildId)?.choices.some(v=>v.act===o.act))return '本周没有相应的补充或重建名额'
  if(o.act==='aid'&&!reserve(s,o.z))return '没有可沿己方交通线赶到该战区的援军'
+ if(o.withdrawNE&&o.act==='pull'&&o.z==='东北')return live(s).some(outsidePass)?'':'本战区已无机动部队，请先增援'
  if(['push','rest','trust','pull'].includes(o.act)&&!troops(s,o.z).length&&!(o.act==='push'&&fortress(C[o.target]||{})))return '本战区已无机动部队，请先增援'
  if(o.act==='push'&&o.target!=null&&!s.red[o.target])return '该城已在我方控制下'
  return ''
@@ -276,6 +299,7 @@ function recommend(s,b=briefing(s)){
  const first=legal[0],find=act=>legal.find(o=>o.act===act)
  // 补训处按重建、补兵、改编的顺序呈报。最后一支部队覆没时仍要争取重建。
  if(b.recovery)return b.choices.indexOf(first)
+ if(b.z==='东北'&&(s.orders.东北?.withdrawNE||s.passPlan)&&find('keep'))return b.choices.indexOf(find('keep'))
  const warn=L.warning(s)
  const isolated=troops(s,b.z).some(u=>{
    const c=C[u.loc]
@@ -350,7 +374,7 @@ function step(s,o,force=false){
  const forced=officer&&!executing&&microControl(officer)<80
  if(executing&&!force)throw Error('须确认军法令')
  if(forced&&!force)throw Error('须确认强行微操')
- const vacating=force&&forced&&abandonsNortheast(s,o)
+ const vacating=abandonsNortheast(s,o)
  const undo=T.checkpoint(s)
  const board=T.snapshot(s,visible)
  const alert=L.warning(s)
@@ -383,7 +407,7 @@ function step(s,o,force=false){
    return true
  }
  // 两路共发一封入关急电。仅作战报记录，不改变隐蔽、胜率或后续行动。
- const awaitingCrossing=s.t>=(s.earlyPass??131)&&!s.log.some(a=>a.crossing)
+ const awaitingCrossing=!s.passPlan&&s.t>=(s.earlyPass??131)&&!s.log.some(a=>a.crossing)
  let crossing
  function confirmCrossing(u,c){
    if(awaitingCrossing&&!crossing&&H.onOffensive(s.t,u.i,s.earlyPass)&&H.inland(c)){
@@ -587,6 +611,12 @@ function step(s,o,force=false){
  }
  }else s.nextWave=s.t+4
  }
+ // 最后一部须奉玩家手令实际越过关口。战败、消失或易帜不能补成一次成功撤军。
+ let withdrew=false
+ function checkExit(u){
+   if(s.t>=115||s.earlyPass!=null||!H.inland(C[u.loc])||live(s).some(outsidePass))return
+   s.passPlan={vacated:s.t+1}
+ }
  let ruling
  if(officer){
  acted.add(officer.i);s.lastMicro=s.t
@@ -611,10 +641,11 @@ function step(s,o,force=false){
  modify(officer,forced&&o.act!=='conscript'?-9:0,0,-4)
  if(o.act==='strike')attack(officer,o.target,1.42,true)
  if(o.act==='move'&&!blocked(officer,o.target)){
-   // 只在玩家复核强令、主官服从且道路实际通行后记账。下一周开始行军。
-   if(vacating)s.earlyPass=s.t+1
+   // 点名撤军和强令调防都要实际成行。拒令、投共或沿线受阻均不触发。
    officer.loc=o.target
-   log(officer.name+'调往'+C[o.target].name+'。')
+   if(vacating)checkExit(officer)
+   if(o.withdrawNE)withdrew=true
+   log(officer.name+(o.withdrawNE?'奉令撤至':'调往')+C[o.target].name+'。')
  }
  if(o.act==='guard'){modify(officer,6,2);log(officer.name+'奉令固守'+C[officer.loc].name+'。')}
  if(o.act==='sweep'){
@@ -629,10 +660,15 @@ function step(s,o,force=false){
  }
  }
  }else{
- const team=troops(s,o.z)
+ const team=o.withdrawNE?live(s).filter(outsidePass):troops(s,o.z)
  if(['hold','push','rest','pull','scan','aid'].includes(o.act)){
  s.orders[o.z]={act:o.act,until:s.t+4}
- if(!['aid','scan'].includes(o.act))log(o.z+'战区收到四周部署令：'+actions[o.act][0]+'。'+(team.length?'受令主官有'+team.map(u=>u.leader).join('、')+'。':'各城由守备队执行。'))
+ if(o.withdrawNE&&o.act==='pull'&&o.z==='东北'){
+   // 长春到关内超过四站。亲拟撤军令延续至全部撤出或由新的战区部署接替。
+   s.orders[o.z]={act:'pull',withdrawNE:true,until:180}
+   withdrew=true
+   log('东北战区接奉撤军手令，令'+team.map(u=>u.leader).join('、')+'各部沿己方交通线向关内撤退。')
+ }else if(!['aid','scan'].includes(o.act))log(o.z+'战区收到四周部署令：'+actions[o.act][0]+'。'+(team.length?'受令主官有'+team.map(u=>u.leader).join('、')+'。':'各城由守备队执行。'))
  }
  if(o.act==='aid')s.orders[o.z].uid=reserve(s,o.z).u.i
  if(o.act==='save'){s.stock+=15;for(const u of live(s))modify(u,-2);log('筹得军需 15，全军士气 −2。')}
@@ -687,19 +723,25 @@ function step(s,o,force=false){
  log(u.name+'驰援'+z+'，抵达'+C[u.loc].name+'。')
  if(region(u)===z)plan.until=s.t
  }
+ const evacuating=s.orders.东北?.withdrawNE&&order(s,'东北')==='pull'
  for(const u of live(s)){
- const z=region(u),mode=order(s,z),here=C[u.loc]
+ const leave=evacuating&&outsidePass(u)
+ const z=region(u),mode=leave?'pull':order(s,z),here=C[u.loc]
  if(acted.has(u.i))continue
  if(mode==='rest'){modify(u,4,support(z)==='rest'?6:3);R.reinforce(u,2);continue}
  if(mode==='hold')modify(u,1)
  if(mode==='scan'||mode==='hold')continue
- const near=here.links.filter(k=>s.red[k]),ours=here.links.filter(k=>!s.red[k])
+ // 已撤至关内者不自行折返。玩家仍可点名反攻或明确调兵增援。
+ const links=(evacuating||s.passPlan)&&!outsidePass(u)?here.links.filter(k=>H.inland(C[k])):here.links
+ const near=links.filter(k=>s.red[k]),ours=links.filter(k=>!s.red[k])
  if(mode==='pull'){
- if(near.length&&ours.length){
-   const to=ours.sort((a,b)=>threat(C[a])-threat(C[b]))[0]
+ if(leave||near.length&&ours.length){
+   const to=leave?withdrawalStep(s,u):ours.sort((a,b)=>threat(C[a])-threat(C[b]))[0]
+   if(to==null){log(u.name+'入关退路中断，暂留'+here.name+'。');continue}
    if(blocked(u,to))continue
    u.loc=to
-   onRetreat(here.id)
+   if(leave)checkExit(u)
+   if(near.length)onRetreat(here.id)
    if(expel)withdrawn.add(u.i)
    log(u.name+'退至'+C[u.loc].name+'。')
  }
@@ -731,6 +773,10 @@ function step(s,o,force=false){
  }
  }
  }
+ if(evacuating&&!live(s).some(outsidePass))delete s.orders.东北
+ // 新的反攻或调防可以打断占领和休整。即使本周末又失去该城，也不能算完整的一周。
+ if(s.passPlan&&live(s).some(outsidePass))delete s.passPlan
+ if(s.passPlan&&!northeastHeld(s))delete s.passPlan.secured
  B.advance(s,failed?{act:'keep'}:o,{take,random,intel,log,order})
  const field={order,support,random,loss,intel,log,guarding,battle:works.battle}
  H.contact(s,field)
@@ -769,6 +815,21 @@ function step(s,o,force=false){
  if(scattered(s,u))continue
  const c=C[u.loc],scan=order(s,c.zone)==='scan'
  H.replenish(s,u,scan)
+ if(s.passPlan&&H.northeastArmy(u)){
+   // 先占领，再按完整周休整。两路都不参加普通出击、潜伏突袭或南下抢攻。
+   if(s.passPlan.secured==null&&s.t>=s.passPlan.vacated&&!(u.regroupUntil>s.t)){
+     const to=H.occupationStep(s,u)
+     if(to!=null){
+       if(s.red[to])u.loc=to
+       else{
+         take(to,true,u)
+         u.seen=s.t+2
+         log(D.fieldName(u)+'进驻'+C[to].name+'，当地守备撤离。')
+       }
+     }
+   }
+   continue
+ }
  if(H.march(s,u,field))continue
  // 残部暂避后可以重新收容兵员。清查会切断其补充，不能无限原地恢复。
  if(u.scatterUntil&&!scan&&u.n<u.base*.75){
@@ -777,6 +838,9 @@ function step(s,o,force=false){
  }
  u.hide=clamp(u.hide+Math.floor(random(s)*13)-5,28,95)
  if(scan){u.seen=s.t+2;u.hide=clamp(u.hide-20)}
+ // 撤军途中仍可在关外交战，普通出击与隐蔽机动不能绕过提前入关的条件。
+ const stayOutside=evacuating&&s.t<115&&H.northeastArmy(u)&&outsidePass(u)
+ const roads=stayOutside?c.links.filter(k=>!H.inland(C[k])):c.links
  if(!s.red[u.loc]){
  const defenders=live(s).filter(v=>v.loc===u.loc)
  const detected=visible(s,u)&&defenders.length>0
@@ -792,8 +856,8 @@ function step(s,o,force=false){
    (!expel||!wouldPursue(c,live(s))||random(s)>=avoidPursuit))){
  attack(u,u.loc)
  // 敌后袭取孤城后留下地方守备，机动部队趁当周夜色转移，避免重复困在同一据点。
- if(u.n&&surrounded(s,u)){
- u.loc=choice(c.links)
+ if(u.n&&surrounded(s,u)&&roads.length){
+ u.loc=choice(roads)
  u.hide=clamp(u.hide+12)
  }
  }
@@ -817,7 +881,7 @@ function step(s,o,force=false){
  // 畅通的后方线路每周行军一站。前方有守军时，按本阶段的出击率和攻防规则作战。
  if(advance!=null&&s.red[advance]){u.loc=advance;continue}
  if(random(s)>phase.red)continue
- const next=c.links.filter(k=>!s.red[k]).map(k=>C[k])
+ const next=roads.filter(k=>!s.red[k]).map(k=>C[k])
  if(advance!=null){
  if(!commitOffensive(C[advance]))continue
  attack(u,advance)
@@ -835,8 +899,8 @@ function step(s,o,force=false){
  u.loc=id;u.hide=clamp(u.hide+10)
  }else attack(u,id)
  }else{
- const front=C.filter(x=>!s.red[x.id]&&x.zone!=='台湾').sort((a,b)=>dist(a,c)-dist(b,c))[0]
- if(front&&c.links.length)u.loc=c.links.slice().sort((a,b)=>dist(C[a],front)-dist(C[b],front))[0]
+ const front=C.filter(x=>!s.red[x.id]&&x.zone!=='台湾'&&(!stayOutside||!H.inland(x))).sort((a,b)=>dist(a,c)-dist(b,c))[0]
+ if(front&&roads.length)u.loc=roads.slice().sort((a,b)=>dist(C[a],front)-dist(C[b],front))[0]
  }
  if(u.n)u.n=Math.min(u.base*2,u.n+2)
  }
@@ -952,7 +1016,23 @@ function step(s,o,force=false){
  if(ruling)summary.ruling=ruling
  if(alert)summary.alarm=alert.who
  if(crossing)summary.crossing=crossing
- if(s.earlyPass===s.t+1)summary.northeastVacated=true
+ if(withdrew)summary.withdrawNE=true
+ if(s.passPlan){
+   const plan=s.passPlan
+   if(live(s).some(outsidePass))delete s.passPlan
+   else{
+     if(plan.vacated===s.t+1)summary.northeastVacated=true
+     if(!northeastHeld(s))delete plan.secured
+     else if(plan.secured==null){
+       plan.secured=s.t+1
+       summary.northeastSecured=true
+     }else if(s.t+1-plan.secured>=restWeeks){
+       // 占领当周不计休整。第四个完整周结束，下一周起才能沿交通线南下。
+       s.earlyPass=s.t+1
+       delete s.passPlan
+     }
+   }
+ }
  if(arrival)summary.arrival=arrival
  if(defection)summary.defection=defection
  News.record(s,summary)
@@ -980,7 +1060,7 @@ function step(s,o,force=false){
  summary.undo=undo()
  return summary
 }
-return {start,restore,archive,forceReport,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
+return {start,restore,archive,forceReport,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Game
 

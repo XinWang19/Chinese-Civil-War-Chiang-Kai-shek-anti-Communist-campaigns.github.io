@@ -335,7 +335,7 @@ function brief(){
  <div class="rule">战略部署${G.northLost(s)?`<label class="scorch" title="签发后持续生效。每城限一次，撤退时破坏度 +70，军需最多 +3。"><input id="scorchPolicy" type="checkbox" ${(scorchDraft??s.scorchPolicy)?'checked':''}>败退时执行焦土政策</label>`:''}</div>
  <div class="options">${options.map((o,i)=>btn('choose',`<i>${i===3?icon('pen',17):'ABC'[i]}</i><div><b>${o.title}</b><small>${i===3?o.z+' · ':''}${o.desc}</small></div><span class="price">${G.cost(o)?'−'+G.cost(o)+' '+icon('box',15):o.act==='save'?'+15 '+icon('box',15):'免费'}</span>`,i,G.validate(s,o)?'poor':'')).join('')}</div>
  <div class="rule">或亲拟手令</div>
- <div id="write"><textarea placeholder="如「收缩东北防线」" aria-label="亲拟手令" aria-describedby="feedback"></textarea>${btn('parse',icon('pen',17)+'呈阅')}</div>
+ <div id="write"><textarea placeholder="如「固守华北」" aria-label="亲拟手令" aria-describedby="feedback"></textarea>${btn('parse',icon('pen',17)+'呈阅')}</div>
  <small id="feedback" aria-live="polite"></small></div>
  <footer>
  <div class="decisionBar"><label><input id="autoJudge" type="checkbox" ${autoJudge?'checked':''}>委员长全自动判断</label>
@@ -412,7 +412,7 @@ function timeline(){
  ${btn('milestones','对照史实日期 '+icon('right',14),'','bookLink')}`:
  `<h4>${phase.name} · ${Fronts.operations(s).map(d=>d.title).join('、')||'全局'}</h4><p>${phase.hint}</p>
  ${defense?'<p>驻城兵团防御战力 +'+defense+'%。仅剩一条退路时，部队会分兵掩护沿线友城。</p>':''}
- ${s.earlyPass!=null?'<p>关外机动部队已撤。'+(s.log.some(a=>a.crossing)?'北线敌军正追击各部，须提防退路被截断。':'林彪部可能提前入关，尚待前线证实。')+'</p>':Fronts.expel(s.t)?'<p>前线观察 · 敌军多以夺取据点、驱逐守军为主。孤军仍须提防截击。</p>':''}
+ ${s.passPlan?'<p>关外机动部队已撤毕。'+(s.passPlan.secured!=null?'东北全境易手，前哨报敌军正在休整。':'东北尚有 '+C.filter(c=>c.zone==='东北'&&!s.red[c.id]).length+' 处据点在我手中。')+'</p>':s.earlyPass!=null?'<p>东北方面已撤军。'+(s.log.some(a=>a.crossing)?'北线敌军正追击各部，须提防退路被截断。':'关内各站加强警戒，敌军动向尚待前线证实。')+'</p>':Fronts.expel(s.t)?'<p>前线观察 · 敌军多以夺取据点、驱逐守军为主。孤军仍须提防截击。</p>':''}
  ${C.some(c=>!s.red[c.id]&&Fronts.jiangnan(c))?'<p>参谋部研判 · '+(Fronts.northSecured(s)?'平津及华北大部已失，须防敌军大举南下。':'华北战局未定，敌军南下意愿较低。江南守军仍须提防突袭。')+'</p>':''}
  <p>新占 ${supply.advanced} 城，每周额外消耗 ${supply.upkeep} 军需。${supply.broken?'失去枢纽 '+supply.broken+' 处，相关地区补给受阻。':'主要补给枢纽尚在。'}</p>${active}`
  const events=s.log.map((a,i)=>{
@@ -591,7 +591,7 @@ function history(){
  const tags=[...headlines(a),...lostOfficers(a)].map(title=>'<em>'+title+'</em>').join('')+(a.arrival?'<em>'+a.arrival.name+'报到</em>':'')+(a.defection?'<em>'+a.defection.leader+' · '+changeText(a.defection)+'</em>':'')+(a.levies?'<em>强征 '+num(a.levies.total)+'</em>':'')
  return btn('report',`<div><small>${G.date(a.t)}　${a.event||a.z}${a.refusal?' · <em>拒令</em>':''}${a.renames?.length?' · <em>改编</em>':''}${a.note?' · 附笺':''}</small>${a.title}${tags}<small>城池 ${delta(a.delta)}　军需 ${delta(a.supply)}</small></div><span class="fileStatus">${status}${icon('right',15)}</span>`,i,'row history')
  }).join('')
- panel.innerHTML=`<div class="list">${replayCard()}${newsButton()}${corpsButton()}${fateButton()}${levyButton()}${chartButton()}<h3>当前战区部署</h3>${W.regions.map(z=>`<div class="posture">${z}<span>${G.order(s,z)==='keep'?'自行处置':G.actions[G.order(s,z)][0]+' · 剩余 '+(s.orders[z].until-s.t)+' 周'}</span></div>`).join('')}
+ panel.innerHTML=`<div class="list">${replayCard()}${newsButton()}${corpsButton()}${fateButton()}${levyButton()}${chartButton()}<h3>当前战区部署</h3>${W.regions.map(z=>`<div class="posture">${z}<span>${G.order(s,z)==='keep'?'自行处置':s.orders[z].withdrawNE?'撤向关内 · 至撤毕':G.actions[G.order(s,z)][0]+' · 剩余 '+(s.orders[z].until-s.t)+' 周'}</span></div>`).join('')}
  <h3>往来电文</h3><p>${s.end?'战后档案已解密。展开「军团现状」可对照当周账面兵力和实数，查阅当时未探明的部队。':'将领可能夸大战果、少报损失。打开待核战报可派员核查。'}</p>${rows}</div>`
  $('#mapWeek').oninput=e=>showWeek(+e.target.value-1)
  syncModes();showWeek(s.t)
@@ -898,7 +898,7 @@ function help(){
  <p>勾选「委员长全自动判断」，每周会从三项部署中预选一项，点击「签发军令」才推进一周。你仍可改选或亲拟手令，下周恢复预选。要报会在军情下方标出，点击即可查阅。取消勾选后恢复手动决策。</p>
  <h4>战略与手令</h4><p>进攻、固守、收缩、整训、清查会在战区持续四周。跨区增援会从附近战区抽调部队，逐周沿己方交通线行军，最多四周，同区新方针会覆盖旧方针。将领自行调兵。其余命令即时执行。军需按控制城市每周恢复，低于 10 会影响士气和装备。</p>
  <p>可手书「华北固守」「整补东北各军」「安抚西南将领」「筹集军需」「维持部署」。每次拟一道军令，限 160 字。参谋部无法确认时不呈签。手令原文不存档。${online?'在线判定会将手令发送至 OpenRouter，须经本地和在线双方确认。':'当前使用本地中文规则。'}</p>
- <p>辽沈战役前，若亲自强令最后一支关外机动部队调入关内且执行成功，林彪部将提前南下。一般调防、战区收缩、自动部署与战败撤退均不触发。关内首次接战时才有入关急电。</p>
+ <p>亲拟「东北撤军」时，各部沿己方交通线逐站撤向关内，直至撤毕或另发战区部署令。点名主官撤退时，本周只调动该部一站。签发前可暂缓，签发后请留意平津来电。</p>
  <h4>战局与战役</h4><p>点击战区旁的红印，可查看阶段、战役支援和逐周控城走势。每控制 5 座开局时的敌城，每周多耗 1 军需。枢纽失守会削弱周边守备。战役专电中匹配的部署可额外获得六周支援，转运则当周生效。支援与常规四周部署分别计时。</p>
  <p>野战部队可能绕过城镇隐蔽行军。固守可拖延通过，清查会暴露敌踪并压制补充。解放军可依靠相邻根据地补训、从战场缴获装备。前锋孤军深入时，城池没丢也可能损兵。</p>
  <h4>番号沿革</h4><p>部队会按战局日期更换番号，名册与将领档案可查沿革。亲拟手令可使用主官姓名、现番号或旧番号，旧战报保留发报时的称呼。合编后的各部共用野战军番号，仍可分地作战。</p>
@@ -1000,11 +1000,11 @@ function commit(){
    <div class="twins">${btn('close','暂缓')}${btn('force','确认督战','','gold')}</div>`)
    return
  }
- if(G.micro(o)||warn){
- const forced=u&&G.microControl(u)<80
  const exposed=G.abandonsNortheast(s,o)
+ if(G.micro(o)||warn||exposed){
+ const forced=u&&G.microControl(u)<80
  const risk=u&&!warn&&['move','strike'].includes(o.act)?Infra.motionRisk(s,u.loc,o.target):0
- openDialog('复核手令',`<h3>${o.title}</h3>${u||!warn?'<p>'+o.desc+'</p>':''}${warn?'<p><em>参谋部警告，进攻'+dest.name+'风险极高。</em><br>'+G.barrier(dest)+'，请慎重决断。</p>':''}${exposed?'<div class="intel-note"><b>关外撤空风险</b><p>这是关外最后一支机动部队。一旦奉令撤入关内，林彪部将提前南下，平津有遭围攻之险。</p></div>':''}${risk?'<p><em>沿线设施重损，机动失败概率 '+risk+'%。</em>受阻仍消耗本周军令与军需。</p>':''}${forced?'<p>'+forceWarning(u)+'即便服从也会损失士气。</p>':''}<div class="twins">${btn('close','暂缓')}${btn('force',forced?'强行微操':warn?'仍令进攻':'确认签发','','gold')}</div>`);return
+ openDialog('复核手令',`<h3>${o.title}</h3>${u||!warn?'<p>'+o.desc+'</p>':''}${warn?'<p><em>参谋部警告，进攻'+dest.name+'风险极高。</em><br>'+G.barrier(dest)+'，请慎重决断。</p>':''}${exposed?'<div class="intel-note"><b>参谋部警告</b><p>东北共军战斗力强悍，装备精良。</p></div>':''}${risk?'<p><em>沿线设施重损，机动失败概率 '+risk+'%。</em>受阻仍消耗本周军令与军需。</p>':''}${forced?'<p>'+forceWarning(u)+'即便服从也会损失士气。</p>':''}<div class="twins">${btn('close','暂缓')}${btn('force',forced?'强行微操':warn?'仍令进攻':'确认签发','','gold')}</div>`);return
  }
  resolve(false)
 }
