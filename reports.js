@@ -8,7 +8,7 @@ const Reports = ((W) => {
   // 原班主官用档案号查名册。换将后另存发报人，旧电不会随现任改署。
   const signedBy = u => u?.face==null ? {} : {leader:u.leader,face:u.face}
   // 只读撤销番号的那一封电。旧档按当时的署名补显，不能从今天的名册倒查主官。
-  function fallen(a) {
+  function fallen(a,frame) {
     const rows=[]
     for (const r of a?.dispatches||[]) {
       if ((!r.destroyed && r.kind!=='wiped') || r.who==null || W.pla(r.who)) continue
@@ -18,7 +18,10 @@ const Reports = ((W) => {
       // 早期存档没有去向，上一版则把尚未区分的投降者一律记为逃跑。
       const fate=W.officerFate(officer)
       const legacy=!r.fate || (r.fate==='逃跑' && fate==='投降')
-      rows.push({...officer,fate:legacy?fate:r.fate,legacy})
+      // 旧档没有末电，限用该周末有记录的驻军，排除战后才报到的部队。空串表示当时未指责友军。
+      const relief=r.relief??(a.board&&frame?.t===a.t+1&&!frame.estimated?
+        reliefWire(frame,officer,W.byName[r.place],r.kind,a.undo?.seed?.[0],a):'')
+      rows.push({...officer,fate:legacy?fate:r.fate,legacy,...(relief?{relief}:{})})
     }
     return rows
   }
@@ -66,14 +69,66 @@ const Reports = ((W) => {
     const draw=sample(seed^Math.imul(t+1,0x85ebca6b)^Math.imul(index+1,0xc2b2ae35))
     return draw<.2+.4*(100-r.ctrl)/100
   }
+  // 旧怨只影响守军末电的措辞。按在任主官双向匹配，副职接任后不继承。
+  const rivalries=[
+    ['黄百韬','邱清泉'],['杜聿明','孙立人'],['杜聿明','邱清泉'],['邱清泉','李弥'],
+    ['阎锡山','傅作义'],['阎锡山','卫立煌'],['胡宗南','马步芳'],['白崇禧','程潜']
+  ]
+  const reliefChance=.4
+  function reliefWire(s,u,city,kind,seed,archive){
+    if(!city||!['wiped','rout','defend','sweep'].includes(kind))return ''
+    if(u.loc!=null&&u.loc!==city.id)return ''
+    if(!city.links.length||city.links.some(k=>!s.red[k]))return ''
+    // 城破时本城可以已经易手。沿交通线越过封锁的邻城，只取恰好两程外的友军。
+    const ring=new Set(city.links.flatMap(k=>W.cities[k].links))
+    ring.delete(city.id)
+    for(const k of city.links)ring.delete(k)
+    const who=u.i??u.who
+    const nearby=s.units.filter(v=>v.i!==who&&v.i!==archive?.arrival?.who&&!v.red&&v.n>0&&
+      ring.has(v.loc)&&!s.red[v.loc]&&W.cities[v.loc].zone!=='台湾')
+    if(!nearby.length)return ''
+    const name=v=>archive?D.at(v.i,archive.t):v.name
+    const rivals=nearby.filter(v=>u.face==null&&v.face==null&&
+      rivalries.some(([a,b])=>(u.leader===a&&v.leader===b)||(u.leader===b&&v.leader===a)))
+    if(rivals.length)return '守军末电指称，'+rivals.map(v=>name(v)+'主官'+v.leader+'见死不救').join('，')+'。'
+    // 每支覆没部队只抽一次，不随友军数提高概率，也不消耗战斗或虚报的随机数。
+    const draw=sample(seed^Math.imul((archive?.t??s.t)+1,0x9e3779b9)^Math.imul(who+1,0x27d4eb2d))
+    if(draw>=reliefChance)return ''
+    const v=nearby[Math.floor(draw/reliefChance*nearby.length)]
+    return '守军末电称，'+v.leader+'的'+name(v)+'救援不力。'
+  }
   function repulse(r,droveOff=false){
     return (r.kind==='defend'||r.kind==='sweep'||droveOff)&&!r.disorder&&!r.destroyed&&r.hit>0
   }
-  // 旧档按周初记录补显原电口吻。核查批注和战后解密均不改动原话。
-  function claim(r,a,index){
+  // 只采信原电之后玩家能看到的名册和具名战况。按指挥员全名核对，不凭同姓、
+  // 共享番号或后台残部数下结论。按本局现存的周报重查，回档自然撤去未来的批注。
+  function reappearance(s,r,a,visible){
+    if(r.kind!=='annihilation'||s.t<=a.t+1)return null
+    const leader=D.reportedEnemy(r,a.t)?.leader
+    if(!leader)return null
+    for(let i=s.log.length-1;i>=0;i--){
+      const b=s.log[i]
+      if(b.t<=a.t)continue
+      // 周初图就是上一周结算后的可见态势，不能把发报当周的接触当成反证。
+      if(b.t>a.t+1&&b.board?.army?.some(([id,,red,,,,,,officer])=>
+        red&&(officer||W.roster[id]?.[1])===leader))return b.t
+      if(b.renames?.some(d=>d.red&&d.leader===leader)||
+         (b.crossing&&W.roster[b.crossing.who]?.[1]===leader)||
+         b.dispatches?.some(d=>d.kind==='annihilation'&&D.reportedEnemy(d,b.t)?.leader===leader))return b.t+1
+      // 有些接战当周即告失联，没有留在下一张周初图。只认电文中能唯一辨认的番号。
+      for(const line of b.lines||[]){
+        const name=line.match(/^(.+?)(?:由[^，]+出击，|在城内发动突袭，|进驻.+，当地守备撤离。$)/)?.[1]||
+          line.match(/^.+?守军击退潜伏的(.+)。$/)?.[1]
+        if(name&&D.reportedEnemy({enemy:name},b.t)?.leader===leader)return b.t+1
+      }
+    }
+    return s.units.some(u=>u.red&&u.leader===leader&&visible(s,u))?s.t:null
+  }
+  // 旧档按周初记录补显原电口吻。核查伤亡与事后更正主官消息分别处理。
+  function claim(r,a,index,again=null){
     if(r.kind==='annihilation'){
       const surname=D.reportedEnemy(r,a.t)?.leader[0]
-      return surname?surname+'匪据称已被击毙。':''
+      return surname?surname+'匪据称已被击毙'+(again?'（不实）':'')+'。':''
     }
     const heavy=r.heavyLosses??(repulse(r)&&heavyLosses(r,a.t,a.undo?.seed?.[0]??0,index))
     return heavy?'共军死伤惨重。':''
@@ -119,7 +174,7 @@ const Reports = ((W) => {
       const r={
         who:u.i, sender:u.name, ...signedBy(u), z:city.zone, place:city.name, kind, ctrl, loss, hit,
         ...(disorder && !destroyed ? {disorder} : {}),
-        ...(destroyed ? {destroyed:true,fate:W.officerFate(u)} : {}),
+        ...(destroyed ? {destroyed:true,fate:W.officerFate(u),relief:reliefWire(s,u,city,kind,openingSeed)} : {}),
         actual:{loss:own, hit:enemy}
       }
       if(repulse(r,droveOff)){
@@ -187,6 +242,6 @@ const Reports = ((W) => {
     }
     return result
   }
-  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,claim,hasPending,audit,totals,fallen,recordedFate}
+  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,claim,reappearance,hasPending,audit,totals,fallen,recordedFate}
 })(typeof module!=='undefined'?require('./world'):World)
 if (typeof module !== 'undefined') module.exports = Reports

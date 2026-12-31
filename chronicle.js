@@ -9,6 +9,9 @@ const Chronicle=((W,T)=>{
  const seventyFourth=W.roster.findIndex(r=>r[0]==='整编七十四师')
  const foothills=new Set(['宣化店','六安','信阳','随州','孝感'])
  const hubs=['南京','北平','天津','徐州','沈阳','锦州','武汉','上海','广州','济南','太原','西安','石家庄','重庆']
+ const yanan='延安已克，宝塔山下已见我军旗号。前方电称，朱毛已经逃跑。杨家岭、枣园各处均已派员查验，二人去向尚待侦明。新闻处催发收复延安的号外，歼敌数仍候复电。'
+ // 旧档只在阅报时更新这封捷电的措辞，保留原来的收报日期和存档内容。
+ const body=d=>d.id==='yanIn'&&d.body.includes('敌方首脑去向尚无确讯')?yanan:d.body
  function dispatch(a,red,seen){
    const result=[],changes=new Set(a.notices||[])
    const lost=name=>red[N[name].id]
@@ -36,8 +39,7 @@ const Chronicle=((W,T)=>{
      '各战区呈报的城镇逐一勾稽，较开战时净增 '+net+' 处。中央社已派人来取捷报。各地新到任的县长也纷纷来电，要求拨兵守城、护桥、押运公粮。')
    if(seen.has('advance')&&net<=0)send('reversal','战线回缩','国防部作战厅',
      '参谋把开战时的旧图覆在今日的战况图上。前方几经进退，我军现守大陆城镇 '+held+' 处，先前净增的数目已全数抵消。各区仍在请兵，预备队该往何处，意见不一。')
-   if(won('延安'))send('yanIn','进驻延安','西安绥靖公署',
-     '宝塔山下已见我军旗号。杨家岭、枣园等处派员查验，敌方首脑去向尚无确讯。新闻处催发收复延安的号外，歼敌一栏仍候前方复电。',true)
+   if(won('延安'))send('yanIn','进驻延安','西安绥靖公署',yanan,true)
    if(fell('延安'))send('yanOut','延安得而复失','西北军需处',
      '延安兵站已停办。库中尚有多少粮秣，各队报数不一。先前印就的陕北运输里程表，今晨送回来一份，延安一栏已用红笔划去。')
    const broken=a.dispatches?.find(r=>r.who===seventyFourth&&r.destroyed)
@@ -143,6 +145,6 @@ const Chronicle=((W,T)=>{
      for(const d of a.bulletins)seen.add(d.id)
    }
  }
- return {record,restore}
+ return {record,restore,body}
 })(typeof module!=='undefined'?require('./world'):World,typeof module!=='undefined'?require('./timeline'):Timeline)
 if(typeof module!=='undefined')module.exports=Chronicle

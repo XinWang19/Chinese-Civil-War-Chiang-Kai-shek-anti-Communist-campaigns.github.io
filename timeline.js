@@ -178,7 +178,7 @@ const Timeline = ((W)=>{
      byId.set(i,row)
    }
    // 退出序列只依照该周已通报的事实。易帜后不再向旧部的发报栏提供新驻地。
-   const fallen=new Map(R.fallen(a).map(d=>[d.who,d]))
+   const fallen=new Map(R.fallen(a,frame).map(d=>[d.who,d]))
    for(const i of new Set([...before.keys(),...involved])){
      if(i==null||W.pla(i)||byId.has(i))continue
      const fall=fallen.get(i)
@@ -197,7 +197,7 @@ const Timeline = ((W)=>{
      byId.set(i,row)
    }
    const priority=(x,y)=>Number(y.involved)-Number(x.involved)
-   return {t,own:own.sort(priority),enemy:enemy.sort(priority),left,byId,exact:!!exact,estimated:!!source?.estimated}
+   return {t,own:own.sort(priority),enemy:enemy.sort(priority),left,byId,fallen:[...fallen.values()],exact:!!exact,estimated:!!source?.estimated}
  }
  function series(s){
    const values=[start]

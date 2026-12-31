@@ -731,25 +731,27 @@ function forceSection(a){
  ${v.left.length?'<div class="rule">本周退出或失联</div>'+v.left.map(card).join(''):''}
  ${v.enemy.length?`<details class="enemyRoll"><summary>${v.exact?'解放军':'已探明解放军'} · ${v.enemy.length} 支${v.exact?' · 实有 '+total(v.enemy,'actual'):''}${icon('down',15)}</summary>${v.enemy.map(card).join('')}</details>`:''}
  </div></details>`
- return {inline,roll,island:v.island}
+ return {inline,roll,island:v.island,fallen:v.fallen}
 }
 function telegram(r,forces,a,index){
  const u=r.who==null?null:filedOfficer(r),known=s.end||r.checked!=null
- const claim=R.claim(r,a,index)
+ const again=R.reappearance(s,r,a,G.visible)
+ const claim=R.claim(r,a,index,again)
  const enemy=r.kind==='annihilation'?D.enemyLabel(r,a.t):''
  const action=claim&&r.kind==='defend'?'守住阵地':telegramKinds[r.kind]
- const remark=claim?(enemy?'。':'，')+'<span class="claim">'+claim+'</span>':''
+ const remark=claim?(enemy?'。':'，')+'<span class="claim'+(again?' corrected':'')+'">'+claim+'</span>':''
+ const correction=again?`<small class="correction">参谋处批注 · 第 ${again} 周再获该员活动情报。</small>`:''
  const scatter=r.disorder==='失散'
  const outcome=scatter?(r.loss?'阵地尚在，大批官兵失散':'勉强守住，残部无力还击'):r.disorder==='溃退'?'失守，余部溃退':r.disorder
  const body=`<div class="figures"><span>报称歼敌 <b>${people(r.hit)}</b></span><span>${r.destroyed?'清点损失':scatter?'报称失散':'自报损失'} <b>${people(r.loss)}</b></span></div>`
- let status='待核',foot='',flag='pending'
+ let status=again?'伤亡待核':'待核',foot='',flag='pending'
  if(known){
  const over=r.hit-r.actual.hit,short=r.actual.loss-r.loss
  const reason=[over?'虚报战果 '+people(over):'',short?'瞒报损失 '+people(short):''].filter(Boolean)
  status=reason.length?'失实':claim?'数字相符':'相符'
  flag=reason.length?'false':'true'
  const when=r.checked==null?'战后核定':'第 '+(r.checked+1)+' 周核定'
- const note=claim&&r.kind==='annihilation'?'。击毙敌军主官一说未获证实。':''
+ const note=claim&&r.kind==='annihilation'&&!again?'。击毙敌军主官一说未获证实。':''
  foot=`<div class="finding">${when} · ${reason.join('，')||(claim?'伤亡数字与原电一致':'与原电一致')}${r.actual.outcome?'。'+r.actual.outcome:''}${note}</div>`
  if(reason.length)foot+=`<div class="figures"><span>实际歼敌 <b>${people(r.actual.hit)}</b></span><span>实际损失 <b>${people(r.actual.loss)}</b></span></div>`
  }else{
@@ -757,7 +759,7 @@ function telegram(r,forces,a,index){
  }
  return `<article class="telegram ${flag}">
  <div class="sender">${u?portrait(u)+`<div><b>${u.leader}</b> · ${D.sender(r)}<small>发报时控制度 ${r.ctrl}%　${R.confidence(r.ctrl)}</small></div>`:'地方守备队'}<span>${status}</span></div>
- <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':action}${enemy}${remark}</p>${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
+ <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':action}${enemy}${remark}</p>${correction}${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
 }
 function findings(a){
  const v=a.review
@@ -775,7 +777,7 @@ function wireDate(t){
 }
 function bulletin(d,t){
  return `<article class="warWire"><div><span>${d.office}</span><time>${wireDate(t)}</time></div>
- <h4>${d.title}<span>${d.urgent?'特急':'专报'}</span></h4><p>${d.body}</p></article>`
+ <h4>${d.title}<span>${d.urgent?'特急':'专报'}</span></h4><p>${Chronicle.body(d)}</p></article>`
 }
 function worksReport(a){
  const repairs=a.facilities
@@ -801,7 +803,8 @@ function rollCall(a,d){
  return `<div class="sender">${portrait(filedOfficer(d))}<div><b>${d.leader}</b> · ${d.place}
    <small class="notice">${d.name}全军覆没<span class="rollTotal">该部本周${unit.pending?'估计损失':'核定损失'} <span>${people(unit.loss)}</span></span></small>
    ${resumed?'<small>旧档按原规则于第 '+(resumed.t+1)+' 周由该主官复任。</small>':''}</div>
-   <span>${d.fate}</span></div>`
+   <span>${d.fate}</span></div>
+   ${d.relief?`<p class="reliefClaim">${d.relief}</p>`:''}`
 }
 function pursuitTelegram(a){
  if(!a.pursuits?.length)return ''
@@ -823,7 +826,7 @@ function report(a){
  const totals=R.totals(a,s.end)
  const dispatches=a.dispatches||[]
  const forces=forceSection(a)
- const fallen=R.fallen(a)
+ const fallen=forces.fallen
  const covered=new Set(fallen.map(d=>d.name+'全军覆没'))
  const label=totals.pending?'暂计':'核定'
  const numbers=dispatches.length?`<div class="reportSum"><span>${label}歼敌 <b>${people(totals.hit)}</b></span><span>${label}损失 <b>${people(totals.loss)}</b></span></div>`:''
@@ -1003,8 +1006,9 @@ function help(){
  <p>后期战线动摇时，前线可能自行投共或接受和平改编。密报列出本周未干预时的风险。安抚该战区可让当时在区内的各部四周内不自行倒戈。收缩、整训或清查也能降低当周风险。强行微操单独判定。</p>
  <p>周末驻城所有相邻陆路均被敌军控制，或城破无路可退，国军就会全军覆没。解放军可能重创后分散潜伏或转移，前线仍报全歼，核查可辨真伪。潜伏中的部队不重复判围。</p>
  <p>国军部队覆没时，军务局通报主官被击毙、被俘、投降或逃跑。主官投降时，所部已失去建制，兵员计入损失。重建时只有逃出的主官可以归队，其余由副职接任。打开历周战报中的「覆没部队主官去向」可逐条回看。</p>
+ <p>被围部队覆没时，若沿交通线两格外有友军，守军末电有时会点名指责友军救援不力。双方主官若有旧怨，末电会直斥对方「见死不救」。这只是守军的一面之词。</p>
  <p>若国军缺员严重，补训处可调拨补充兵或重建番号。全局最多三批，通常间隔十二周，投共或整建制调离的部队不能重建。若失去最后一支机动部队，有条件时仍可紧急动员一次。</p>
- <h4>前线来电与核查</h4><p>控制度越低，主官越可能夸大战果、少报损失。全歼捷报列出敌军主官和当周番号。来电中的击毙传闻、死伤评语未经证实，核定的伤亡数字另列。账面兵力按上报数字统计，作战按实有人数结算。</p>
+ <h4>前线来电与核查</h4><p>控制度越低，主官越可能夸大战果、少报损失。全歼捷报列出敌军主官和当周番号。若日后再发现该主官，原报的击毙消息会加注「（不实）」并注明周次。伤亡数字另行核查，作战按实有人数结算。</p>
  <p>战报里的「军团现状」按周末列出各部驻地、兵力、士气、装备与控制度。旧报可展开「对照现状」，查看该部现在的去向。战后解密时，原账面和实有兵力并列。</p>
  <p>国军整建制覆没时，总部会按番号清点该部本周全部损失。覆没通报列出合计，已包含在周报总数中。核查后可见实数。</p>
  <p>点开周报拟令，或手书「核查华北战报」「核实傅作义的损失」。签发后占用一周并消耗 4 军需，核清该战区或该将领的所有待核来电，校正名册。核查不打断前线部署。战后所有电文解密。</p>
