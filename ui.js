@@ -189,7 +189,7 @@ function unitDialog(u,c,us=present(c)){
  const inbox=u&&!u.red?s.log.findIndex(a=>a.dispatches?.some(r=>r.who===u.i&&r.checked==null)):-1
  const local=warrant?['sweep',...(G.northLost(s)?['conscript']:[])].map(act=>{
    const o=G.direct(u,act),err=G.validate(s,o)
-   const note=act==='sweep'?'军需 −3 · 破坏度 +12':'+ '+G.conscripts(u)+' 千人 · 士气 −5'
+   const note=act==='sweep'?'军需 −3 · 破坏度 +12':G.conscriptNote(u)
    return btn('localOrder',G.actions[act][0]+'<small>'+(err||note)+'</small>',u.i+'-'+act,'',!!err)
  }).join(''):''
  const micro=u&&!u.red&&!s.end?`<h4 class="orderHeading">越级指挥</h4>
@@ -209,6 +209,7 @@ function unitDialog(u,c,us=present(c)){
  ${guardRecord(u)}
  ${u&&W.local(u.i)?`<small>地方部队 · ${W.police(u.i)?'特务队':'地方守备'}　同等兵力、士气和装备下，战力为正规军的 ${pct(LateWar.combatFactor(u.i)*100)}。${W.police(u.i)?'单独守城时，发现潜伏敌军仍须交战。':'平时留驻守城，城破时更易溃散。'}</small>`:''}
  ${u&&!u.red&&u.raw?'<small>新兵尚在补训，未受训壮丁接战时按三人抵一人计算。</small>':''}
+ ${u&&!u.red&&LateWar.broken(u)?'<div class="intel-note">濒临溃散<small>已无力组织有效还击。失守时余部会循友军道路溃退，守住也可能大量失散。可调往后方补充整训。</small></div>':''}
  ${u&&!u.red&&!s.end?`<div class="intel-note">战报评估 · ${R.confidence(u.ctrl)}<small>控制度越低，越可能虚报战果、隐瞒损失。</small>
  ${inbox<0?'<small>暂无待核来电</small>':'<div class="twins">'+btn('report','查看待核来电',inbox)+btn('audit','拟令核查'+u.leader,u.i)+'</div>'}</div>`:''}
  ${court}${micro}<h4>相邻城市</h4>${u&&!u.red?'<p>'+exitText(c)+'。周末无友城可退即全军覆没。</p>':''}<div class="grid">${c.links.map(k=>btn('city',C[k].name+' · '+(s.red[k]?'解放军':'国军')+riskTag(C[k]),k)).join('')||'无陆路连接'}</div>`)
@@ -250,6 +251,8 @@ function recap(a){
  const prefix=stats.pending?stats.pending+' 封待核 · ':''
  const fallen=a.notices.filter(n=>n.endsWith('全军覆没'))
  if(fallen.length)return fallen.join('　')
+ const broken=a.dispatches?.find(r=>r.disorder)
+ if(broken)return D.sender(broken)+' · '+(broken.disorder==='失散'?'守军失散':broken.disorder)
  if(a.bulletins?.length)return '专报 · '+headlines(a).join('　')
  if(a.renames?.length)return '番号变更 · '+a.renames.map(x=>x.leader+'部改称'+x.to).join('　')
  const claimed=a.dispatches?.find(r=>r.kind==='annihilation'&&r.checked==null)
@@ -347,7 +350,7 @@ function roster(red=false){
  const title=group?u.leader+'部　<small class="former">原'+D.history(u)[0].name+'</small>':u.leader+'　'+u.name+(W.local(u.i)?'　<small class="former">地方守备</small>':'')
  const post=W.guardProfile(u)?.post
  const warning=u.i===alert?.who?'<em>私下接洽 · 自行易帜风险 '+alert.risk+'%</em>':!red&&u.calmUntil>s.t?'<small>安抚中 · 余 '+(u.calmUntil-s.t)+' 周</small>':''
- return band+btn('find',portrait(u)+`<div><b>${title}${u.rebuilt?' · 重建':u.joined===s.t?' · 新到':''}</b>${post?'<small class="postName">'+post+'</small>':''}<small>${C[u.loc].name} · ${R.strengthLabel(u)}　士气 ${u.mor}　装备 ${u.eq}</small><small>${red?'隐蔽值 '+u.hide:controlText(u)+'　'+(G.microControl(u)<80?'强令':'')+G.riskLabel(u)}</small>${warning}${!red&&atRisk(u)?'<em>'+exitText(C[u.loc])+'</em>':''}</div>`,u.i,group?'row grouped':'row')
+ return band+btn('find',portrait(u)+`<div><b>${title}${u.rebuilt?' · 重建':u.joined===s.t?' · 新到':''}</b>${post?'<small class="postName">'+post+'</small>':''}<small>${C[u.loc].name} · ${R.strengthLabel(u)}　士气 ${u.mor}　装备 ${u.eq}</small><small>${red?'隐蔽值 '+u.hide:controlText(u)+'　'+(G.microControl(u)<80?'强令':'')+G.riskLabel(u)}</small>${warning}${!red&&LateWar.broken(u)?'<em>濒临溃散 · 宜整训</em>':''}${!red&&atRisk(u)?'<em>'+exitText(C[u.loc])+'</em>':''}</div>`,u.i,group?'row grouped':'row')
  }).join('')||'<p>暂无已知部队。</p>'}
  ${!red?s.units.filter(u=>u.wiped!=null&&!u.red&&!u.n).map(u=>`<div class="posture"><div>${u.name}<small>第 ${u.wiped+1} 周覆没</small></div><em>${u.leader}${R.recordedFate(s,u)}</em></div>`).join(''):''}</div>`
 }
@@ -547,12 +550,15 @@ function levyBook(){
  }).join('')
  openDialog('地方强征簿',`<h3>${weeks.length} 周共强征 ${num(total)} 人</h3><p>仅统计地方自行摊派的壮丁。手令征兵、补训处拨补和整建制报到另计。点各周可查接收部队和士气、装备损耗。</p>${list}`)
 }
-function levyReport(d){
+function levyReport(d,dispatches){
  if(!d)return ''
+ const condition=new Map(dispatches.filter(r=>r.disorder).map(r=>[r.who,r.disorder==='失散'?'守军失散':r.disorder]))
  return `<article class="telegram levies">
  <div class="sender"><div><b>地方强征 · ${num(d.total)} 人</b><small>${d.rows.length} 城交丁 · 未占本周军令</small></div><span>${d.title}</span></div>
- ${d.rows.map(r=>`<div class="levyRow"><div>${r.place}　${r.name}<small>士气${r.mor?' −'+r.mor:'已为 0'}　装备${r.eq?' −'+r.eq:'已为 0'}</small></div><b>+${num(r.n)}</b></div>`).join('')}
- <small>新兵已入册。未经训练时三人抵一人，每周约半数完成补训。</small></article>`
+ ${d.rows.map(r=>`<div class="levyRow"><div>${r.name}　${r.to?r.place+' → '+r.to:r.place}${condition.has(r.who)?' · '+condition.get(r.who):''}
+ ${r.priority?`<small><em>${r.priority}</em>${r.loss?'　原报损失 '+num(r.loss):''}</small>`:''}
+ <small>士气${r.mor?' −'+r.mor:'不扣减'}　装备${r.eq?' −'+r.eq:'不扣减'}</small></div><b>+${num(r.n)}</b></div>`).join('')}
+ <small>到队新兵另计，不冲抵本周损失。未受训时三人抵一人，每周约半数完成补训。</small></article>`
 }
 function history(){
  replay={frame:s,read:G.archive(s),series:Timeline.series(s),camera:map.view(),layer}
@@ -638,7 +644,9 @@ function forceSection(a){
 }
 function telegram(r,forces){
  const u=r.who==null?null:filedOfficer(r),known=s.end||r.checked!=null
- const body=`<div class="figures"><span>报称歼敌 <b>${people(r.hit)}</b></span><span>${r.destroyed?'清点损失':'自报损失'} <b>${people(r.loss)}</b></span></div>`
+ const scatter=r.disorder==='失散'
+ const outcome=scatter?(r.loss?'阵地尚在，大批官兵失散':'勉强守住，残部无力还击'):r.disorder==='溃退'?'失守，余部溃退':r.disorder
+ const body=`<div class="figures"><span>报称歼敌 <b>${people(r.hit)}</b></span><span>${r.destroyed?'清点损失':scatter?'报称失散':'自报损失'} <b>${people(r.loss)}</b></span></div>`
  let status='待核',foot='',flag='pending'
  if(known){
  const over=r.hit-r.actual.hit,short=r.actual.loss-r.loss
@@ -653,7 +661,7 @@ function telegram(r,forces){
  }
  return `<article class="telegram ${flag}">
  <div class="sender">${u?portrait(u)+`<div><b>${u.leader}</b> · ${D.sender(r)}<small>发报时控制度 ${r.ctrl}%　${R.confidence(r.ctrl)}</small></div>`:'地方守备队'}<span>${status}</span></div>
- <p>${r.z}战区 / ${r.place}　${telegramKinds[r.kind]}${r.enemy||''}</p>${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
+ <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':telegramKinds[r.kind]}${r.enemy||''}</p>${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
 }
 function findings(a){
  const v=a.review
@@ -724,7 +732,7 @@ function report(a){
  <span>${d===a.arrival?'报到':changeText(d)}</span></div>
  ${d===a.arrival?guardRecord(filedOfficer(d)):''}
  <p>${d!==a.arrival?'所部退出国军序列，转入解放军，未计入战斗伤亡。':W.police(d.who)?'特务队临时编成，以警戒为主，缺少野战训练。防守要地宜另派驻军。':W.local(d.who)?'编入地方守备序列。训练不足，装备简陋，城破时损失较重。':'已列入国军名册，下周起可调动。'}</p>${forces.inline(d.who,d.name)}</article>`).join('')}
- ${levyReport(a.levies)}
+ ${levyReport(a.levies,dispatches)}
  ${a.upkeep?'<small>军需已扣除前沿守备开支 '+a.upkeep+' 点。</small>':''}
  ${!a.dispatches?'<small>旧版留档　损失 '+num(a.loss||0)+'</small>':''}
  ${(a.bulletins||[]).map(d=>bulletin(d,a.t+1)).join('')}
@@ -800,6 +808,7 @@ function help(){
  <p>野战部队可能绕过城镇隐蔽行军。固守可拖延通过，清查会暴露敌踪并压制补充。解放军可依靠相邻根据地补训、从战场缴获装备。前锋孤军深入时，城池没丢也可能损兵。</p>
  <h4>番号沿革</h4><p>部队会按战局日期更换番号，名册与将领档案可查沿革。亲拟手令可使用主官姓名、现番号或旧番号，旧战报保留发报时的称呼。合编后的各部共用野战军番号，仍可分地作战。</p>
  <h4>合围与重建</h4><p>部队名册旁的红色数字提示退路告急的部队数。前期国军可分兵掩护最后一条退路，失守时优先撤往还有后路的友城。点击红色印章可查看当前防御加成。</p>
+ <p>士气、装备低于 24 时各按现值与 24 的比例折减战力。两项合计只剩一半或更少时，该部濒临溃散，无法有效还击。失守时优先向仍有后路的友城溃退。勉强守住时约有四分之一至近一半官兵失散，计入损失。</p>
  <p>部分兵团会随战局陆续报到，需要防区内仍有通往友城的据点。历周战报可查调入记录。</p>
  <p>后期战线动摇时，前线可能自行投共或接受和平改编。密报列出本周未干预时的风险。安抚该战区可让当时在区内的各部四周内不自行倒戈。收缩、整训或清查也能降低当周风险。强行微操单独判定。</p>
  <p>周末驻城所有相邻陆路均被敌军控制，或城破无路可退，国军就会全军覆没。解放军可能重创后分散潜伏或转移，前线仍报全歼，核查可辨真伪。潜伏中的部队不重复判围。</p>
@@ -816,8 +825,8 @@ function help(){
  <h4>设施与通行</h4><p>左上角切换「破坏度图」。激战会损毁当地设施，停战后每周修复 2 点。蓝色水纹标出黄泛区，堤防堵复前破坏度最低为 12%。</p>
  <p>破坏度达到 60% 为重损。国军调防、增援、主动收缩或出击时，按起点和终点中受损较重的一处判定，有 15% 至 45% 的概率无法出发。城破后紧急撤离仍按退路判定。</p>
  <p>点驻军档案中的「扫荡驻地」，或拟令「邱清泉扫荡徐州」。耗费 3 军需，破坏度增加 12 点。含本周在内四周，敌军潜入和潜伏袭扰概率降低两成。扫荡不会直接揭示潜伏部队。</p>
- ${G.northLost(s)?'<p>华北失守后，战略部署旁可勾选焦土政策。随军令签发后持续生效。前沿收缩或城破撤退时，每城首次执行增加 70 点破坏度，抢运至多 3 军需。缺员部队还可在档案中强征壮丁，按账面缺额补入至多六千人，本部士气下降 5 点。</p>':''}
- ${s.pressLevel?'<h4>地方强征</h4><p>各地按账面缺额自行抓丁，优先补充前线，每城每周一批。补员使士气和装备值下降。未受训壮丁按三人抵一人计算，每周约有一半完成补训。城情可查已征人数，历周战报中的「地方强征簿」可查去向。地方保安部队平时留守驻地，城破时损失较重，覆没后不能重建。</p>':''}
+ ${G.northLost(s)?'<p>华北失守后，战略部署旁可勾选焦土政策。随军令签发后持续生效。前沿收缩或城破撤退时，每城首次执行增加 70 点破坏度，抢运至多 3 军需。缺员部队还可强征至多六千人。手令强征和地方抓丁均只扣高于 20 的士气，低于 20 不再扣，也不会自动恢复。</p>':''}
+ ${s.pressLevel?'<h4>地方强征</h4><p>各县优先补充重损部队，驻地兵源不足时可向相邻友城征调。遭遇重创或溃散的当周最多补回原报损失的一半。未受训壮丁按三人抵一人计算，每周约有一半完成补训。城情可查已征人数，历周战报中的「地方强征簿」可查去向。地方保安部队平时留守驻地，城破时损失较重，覆没后不能重建。</p>':''}
  <p>放大地图后，黄色警示标记表示向该城进攻风险极高。前线将领自行作战或执行战区攻势时会避开这些目标。若亲自点名进攻，签发前仍可暂缓。</p>
  ${s.t>100||s.evac?'<h4>人员转运</h4><p>手书「转运赴台」可安排人员跨海调动。调出人员从前线兵力中扣除，历周战报记录累计转运人数。</p>':''}
  <h4>越级指挥</h4><p>点击地图下方的将领档案，或手书「邱清泉进攻临沂」。控制度达 80 可直接指挥。低于 80 时，名册标明拒令或投共的风险。阎锡山、马步芳等将领若拒令，部队仍属国军。士气低落会增加强令失败的风险。</p>

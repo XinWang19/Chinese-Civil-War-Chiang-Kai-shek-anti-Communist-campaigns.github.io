@@ -62,7 +62,7 @@ const Reports = ((W) => {
       a ^= a + Math.imul(a ^ a >>> 7, a | 61)
       return ((a ^ a >>> 14) >>> 0) / 4294967296
     }
-    function file(u, city, kind, own, enemy) {
+    function file(u, city, kind, own, enemy, disorder) {
       const ctrl = u.ctrl
       const risk = (100-ctrl)/100
       let loss = own, hit = enemy
@@ -72,10 +72,12 @@ const Reports = ((W) => {
         if (own && (mode < .75 || kind === 'wear' || kind === 'wiped')) {
           loss -= Math.ceil(own * (.2 + .8*risk) * (.35 + roll()*.65))
         }
-        if (kind !== 'wear' && kind !== 'wiped' && (!own || mode >= .25)) {
+        if (!disorder && kind !== 'wear' && kind !== 'wiped' && (!own || mode >= .25)) {
           hit += Math.ceil((enemy+2) * risk * (.5+roll()*1.5))
         }
       }
+      // 收容站能核对大致缺额。仍允许瞒报，不能把大批失散报成毫无损失。
+      if (disorder) loss=Math.max(loss,Math.ceil(own/2))
       // 撤销番号时总部清点全周减员。城破无路、接战或行军耗尽兵力也会触发。
       // 只校正该部尚未归档的本周损失，不重掷战果，也不追改前几周的电报。
       const destroyed = !u.red && own > 0 && (kind === 'wiped' || u.n === 0)
@@ -91,18 +93,20 @@ const Reports = ((W) => {
       }
       dispatches.push({
         who:u.i, sender:u.name, ...signedBy(u), z:city.zone, place:city.name, kind, ctrl, loss, hit,
+        ...(disorder && !destroyed ? {disorder} : {}),
         ...(destroyed ? {destroyed:true,fate:W.officerFate(u)} : {}),
         actual:{loss:own, hit:enemy}
       })
     }
-    function defense(defenders, before, city, kind, enemy) {
-      // 同城有多个守军时，按接战前人数分配战果。累计取整避免重复计算。
-      const total = sum(before)
+    function defense(defenders, before, city, kind, enemy, weights=before) {
+      // 用接战前的有效参战人数，累计取整防止战果重复。溃兵不领同城友军的战果。
+      const total = sum(weights)
       let men = 0, credited = 0
       defenders.forEach((v,i) => {
-        men += before[i]
-        const share = Math.round(enemy * men / total)
-        file(v, city, kind, before[i]-v.n, share-credited)
+        men += weights[i]
+        const share = total ? Math.round(enemy * men / total) : 0
+        const disorder=weights[i]===0 ? (kind==='rout'?'溃退':'失散') : undefined
+        file(v, city, kind, before[i]-v.n, share-credited,disorder)
         credited = share
       })
     }

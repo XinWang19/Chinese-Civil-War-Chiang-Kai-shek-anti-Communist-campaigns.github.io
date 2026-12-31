@@ -87,7 +87,7 @@ function reserve(s,z){
 const actions={
  supervise:['亲自督战','占用本周军令，仅下周对该主官微操时控制度提高 10 个百分点',0],
  sweep:['扫荡驻地','破坏度 +12，四周内降低当地渗透和潜伏袭扰概率',3],
- conscript:['强征壮丁','按账面缺额补充至多六千人，本部士气 −5',0],
+ conscript:['强征壮丁','按账面缺额补充至多六千人，征兵扣减士气至 20 即止',0],
  execute:['军法令','改由副职接任，成功后士气下降 50 点',4],
  rebuild:['重建番号','调集新兵重建，装备与士气偏低',8],
  levy:['改编保安团','就地编成小部队，装备简陋',0],
@@ -223,6 +223,8 @@ const cost=o=>actions[o.act][2]
 const micro=o=>o.uid!=null
 const northLost=s=>s.northLost||F.northSecured(s)
 const conscripts=u=>Math.max(0,Math.min(Infra.levySize,u.base-R.strength(u)))
+const conscriptCost=u=>L.levyCost(u,conscripts(u),Infra.levySize,Infra.levyMorale,microControl(u)<80?9:0)
+const conscriptNote=u=>'补入 '+conscripts(u)+' 千人，'+(conscriptCost(u)?'士气 −'+conscriptCost(u):'士气不再扣减')
 function validate(s,o){
  if(s.end)return '本局已结束'
  if(!o||!actions[o.act])return '请选定一项方针'
@@ -324,7 +326,7 @@ function direct(u,act,target=u.loc){
  if(act==='supervise')return {uid:u.i,act,leader:u.leader,z:region(u),title:'亲自督战 · '+u.leader,desc:u.name+' · '+actions.supervise[1]}
  const alert=act==='strike'&&fortress(C[target])?' · 高风险':''
  const bonus=supervised(u)?'督战后控制度 '+microControl(u)+'% · ':''
- const effect=act==='sweep'?actions.sweep[1]:act==='conscript'?'补入 '+conscripts(u)+' 千人，本部士气 −'+Infra.levyMorale:''
+ const effect=act==='sweep'?actions.sweep[1]:act==='conscript'?conscriptNote(u):act==='strike'&&L.broken(u)?'军心或装备已不足以组织进攻':''
  return {uid:u.i,act,target,z:region(u),title:u.leader+' · '+commandText(u,act,target),desc:u.name+' · '+bonus+riskLabel(u)+alert+(effect?' · '+effect:'')}
 }
 function step(s,o,force=false){
@@ -396,7 +398,7 @@ function step(s,o,force=false){
  u.n-=l
  return l
  }
- const loss=(u,n)=>{
+ const loss=(u,n,combat=true)=>{
  const l=removeMen(u,n)
  if(!u.red){
  s.lost+=l
@@ -406,20 +408,24 @@ function step(s,o,force=false){
  log(u.name+'失去建制，主官'+u.leader+W.officerFate(u)+'。')
  }
  }
- modify(u,-3,-2);return l
+ // 行军减员已有当月补给和疲劳扣减，不能再扣一轮接战损失。
+ if(combat&&l)modify(u,-3,-2)
+ return l
  }
  const choice=a=>a[Math.floor(random(s)*a.length)]
- const retreat=(u,from,att)=>{
+ const retreat=(u,from,att,rout=false)=>{
  let dest=C[from].links.filter(k=>s.red[k]===u.red)
  // 城已易手，若退往某邻城就会立即被围，优先保留还有后路的选择。
- if(!u.red&&early&&dest.length>1){
+ if(!u.red&&(early||rout)&&dest.length>1){
    const safe=safeRear(s,C[from])
    if(safe.length)dest=safe
  }
  if(dest.length){
  u.loc=!u.red&&support(region(u))==='pull'?dest.sort((a,b)=>threat(C[a])-threat(C[b]))[0]:choice(dest)
  if(!u.red)onRetreat(from)
- if(!u.red&&expel){
+ if(rout){
+   log(u.name+'在'+C[from].name+'失去指挥，余部溃退至'+C[u.loc].name+'。')
+ }else if(!u.red&&expel){
    withdrawn.add(u.i)
    log(u.name+'由'+C[from].name+'撤至'+C[u.loc].name+'。')
  }
@@ -436,9 +442,11 @@ function step(s,o,force=false){
  for(const u of live(s,!red).filter(u=>u.loc===id)){
  if(u.red&&(scattered(s,u)||(!visible(s,u)&&exits(s,c,true).length)))continue
  const covered=!u.red&&support(c.zone)==='pull'
+ const rout=L.broken(u)
  const rate=u.red ? .09 : W.local(u.i) ? (covered ? .12 : .25) : covered ? .035 : .09-.035*early
- loss(u,Math.ceil(u.n*rate))
- if(u.n)retreat(u,id,att)
+ const casualties=Math.ceil(u.n*rate)
+ loss(u,rout?Math.min(u.n-1,casualties):casualties)
+ if(u.n)retreat(u,id,att,rout)
  }
  if(att)att.loc=id
  notices.push((red?'失守':'收复')+' · '+c.name)
@@ -456,7 +464,8 @@ function step(s,o,force=false){
  const power=L.power
  // 点名警务小队坚守只能加强哨位，不给整座城市套用野战部队的工事加成。
  function fortification(def,mode){
-   const direct=guarding&&def.includes(guarding)
+   const direct=guarding&&def.includes(guarding)&&!L.broken(guarding)
+   if(def.length&&def.every(L.broken))return mode==='hold'?{defense:1,pressure:1}:{defense:.65,pressure:1.2}
    if(direct&&!W.police(guarding.i))return {defense:2.8,pressure:.17}
    if(mode==='hold')return {defense:1.85,pressure:.53}
    return direct?{defense:1.2,pressure:.85}:{defense:1,pressure:1}
@@ -472,6 +481,12 @@ function step(s,o,force=false){
  function coverReport(c,cover){
    if(cover?.length)log(cover.map(u=>u.name).join('、')+'分兵掩护唯一退路，'+c.name+'守军击退进攻。')
  }
+ // 失散算在原电损失内。地方征补另行列账，不冲减战报。
+ function scatter(u,c){
+   const lost=loss(u,L.scatterLoss(u))
+   log(u.name+'勉强守住'+c.name+'，'+(lost?'大批官兵失散，正就地收容。':'残部失去战斗力。'))
+   return lost
+ }
  function attack(u,id,bonus=1,ordered=false){
  const c=C[id],origin=C[u.loc]
  if(!u.red&&fortress(c)){
@@ -482,6 +497,12 @@ function step(s,o,force=false){
  log(u.leader+'进攻'+c.name+'失败（'+barrier(c)+'）。');return
  }
  if(!u.red&&blocked(u,id))return
+ if(L.broken(u)){
+   const lost=loss(u,Math.min(u.n-1,Math.ceil(u.n*.08)))
+   intel.file(u,c,'repelled',lost,0,'出击溃退')
+   log(u.name+'无力向'+c.name+'展开攻势，前队溃退，余部留在'+origin.name+'。')
+   return
+ }
  const def=live(s,!u.red).filter(v=>v.loc===id&&!scattered(s,v)),mode=order(s,c.zone)
  // 有野战部队争夺、炮火支援或城内突袭时，交通和仓储设施承受更重破坏。
  const mass=def.reduce((n,v)=>n+v.n,u.n)
@@ -497,17 +518,27 @@ function step(s,o,force=false){
  if(u.red)u.seen=s.t+2
  const win=random(s)<odds&&u.n>1
  const beforeDefense=def.map(v=>v.n)
+ const fire=L.firePlan(u.red?def:[u],s.t)
  // 抢占空城与进攻有野战部队设防的据点分开结算。守城减损不适用于进攻。
  const contested=!u.red&&s.t<52&&def.length>0
- const casualty=loss(u,Math.ceil(u.n*(contested ? (win ? .04 : .10) : (win ? .018 : .065))))
+ const nominal=Math.ceil(u.n*(contested ? (win ? .04 : .10) : (win ? .018 : .065)))
+ const casualty=loss(u,u.red?fire.inflict(nominal):nominal)
  if(win){
  take(id,u.red,u);modify(u,6)
  }else{
- for(const v of def)loss(v,Math.ceil(v.n*(v.red ? .018 : .018-.006*early)))
+ let inflicted=0,nominalTotal=0
+ for(const v of def){
+   if(L.broken(v))scatter(v,c)
+   else if(v.red){
+     nominalTotal+=Math.ceil(v.n*.018)
+     const total=fire.inflict(nominalTotal)
+     loss(v,total-inflicted);inflicted=total
+   }else loss(v,Math.ceil(v.n*(.018-.006*early)))
+ }
  coverReport(c,defense.cover)
  }
  if(u.red){
- intel.defense(def,beforeDefense,c,win?'rout':'defend',casualty)
+ intel.defense(def,beforeDefense,c,win?'rout':'defend',casualty,fire.weights)
  if(win)H.recover(u,def.reduce((n,v,i)=>n+beforeDefense[i]-v.n,0))
  log(D.fieldName(u)+(origin===c?'在城内发动突袭，':'由'+origin.name+'出击，')+(win?'攻占':'未能攻下')+c.name+'。')
  }else{
@@ -558,7 +589,9 @@ function step(s,o,force=false){
  log('强行干预引发兵变。'+officer.name+'转入解放军序列。')
  if(!live(s).some(v=>v.loc===officer.loc))take(officer.loc,true,officer)
  }else if(!executing&&!failed){
- modify(officer,forced?-9:0,0,-4)
+ // 强令的额外士气代价与征兵一并封顶，预览和执行使用同一数值。
+ const levyPenalty=o.act==='conscript'?conscriptCost(officer):0
+ modify(officer,forced&&o.act!=='conscript'?-9:0,0,-4)
  if(o.act==='strike')attack(officer,o.target,1.42,true)
  if(o.act==='move'&&!blocked(officer,o.target)){officer.loc=o.target;log(officer.name+'调往'+C[o.target].name+'。')}
  if(o.act==='guard'){modify(officer,6,2);log(officer.name+'奉令固守'+C[officer.loc].name+'。')}
@@ -568,7 +601,8 @@ function step(s,o,force=false){
  }
  if(o.act==='conscript'){
    const n=conscripts(officer),mor=officer.mor
-   R.reinforce(officer,n);modify(officer,-Infra.levyMorale)
+   R.reinforce(officer,n);modify(officer,-levyPenalty)
+   officer.raw=(officer.raw||0)+n
    log(officer.name+'在'+C[officer.loc].name+'强征壮丁，补入 '+n+' 千人，士气 '+mor+' → '+officer.mor+'。')
  }
  }
@@ -657,6 +691,7 @@ function step(s,o,force=false){
  const shaanbei=s.t>=37&&s.t<46&&z==='西北'&&near.includes(N.延安.id)
  const rate=shaanbei ? .63 : main ? .17 : (z==='西北'&&s.t<35 ? .004 : phase.blue)
  if(random(s)>(go?Math.max(.48,rate):rate))continue
+ if(L.broken(u)&&!go)continue
  const target=go?s.orders[z]?.target:null
  // 陕北主攻前，除非收到进攻令，部队优先在原方向作战。
  const objectives=near.filter(k=>fieldTarget(s,C[k])&&(s.t>=37||target===k||go&&z==='西北'||(k!==N.延安.id&&k!==N.绥德.id)))
@@ -724,11 +759,13 @@ function step(s,o,force=false){
  const defenders=live(s).filter(v=>v.loc===u.loc)
  const detected=visible(s,u)&&defenders.length>0
  // 警务队单独发现敌军时须实际接战，不能自动令对方损兵一成二并撤退。
- if(detected&&defenders.some(v=>!W.police(v.i))){
+ const ready=defenders.filter(v=>!L.broken(v))
+ if(detected&&ready.some(v=>!W.police(v.i))){
  works.battle(u.loc,9)
  confirmCrossing(u,c)
- intel.defense(defenders,defenders.map(v=>v.n),c,'sweep',loss(u,Math.ceil(u.n*.12)))
- log(c.name+'守军击退潜伏的'+D.fieldName(u)+'。');retreat(u,u.loc,defenders[0])
+ const fire=L.firePlan(ready,s.t)
+ intel.defense(ready,ready.map(v=>v.n),c,'sweep',loss(u,fire.inflict(Math.ceil(u.n*.12))),fire.weights)
+ log(c.name+'守军击退潜伏的'+D.fieldName(u)+'。');retreat(u,u.loc,ready[0])
  }else if(detected||(!(u.regroupUntil>s.t)&&random(s)<(scan?.08:s.t<35?.16:s.t<52?.22:.29)*Infra.covertRate(s,u.loc)*F.initiative(s,c)*F.effort(s,c)/F.shield(s,c)&&
    (!expel||!wouldPursue(c,live(s))||random(s)>=avoidPursuit))){
  attack(u,u.loc)
@@ -788,13 +825,15 @@ function step(s,o,force=false){
  const force=1+defense.value/10
  const risk=(.64+.48*threat(c)+(drive?.19:0))*supply*cover*resistance/(F.shield(s,c)*force)
  if(random(s)>=Math.min(.96,risk)){
+ for(const v of def)if(L.broken(v))intel.file(v,c,'defend',scatter(v,c),0,'失散')
  if(defense.cover?.length)coverReport(c,defense.cover)
  else if(drive)log(drive.title+' · '+c.name+'守军守住阵地。')
  continue
  }
  const beforeDefense=def.map(v=>v.n)
+ const fire=L.firePlan(def,s.t)
  take(c.id,true)
- intel.defense(def,beforeDefense,c,'rout',0)
+ intel.defense(def,beforeDefense,c,'rout',0,fire.weights)
  log((drive?drive.title+' · ':'')+c.name+'防线瓦解，守军撤离。')
  }
  }
@@ -816,7 +855,7 @@ function step(s,o,force=false){
  for(const u of redPockets){
  const c=C[u.loc]
  if(!u.n||exits(s,c,true).length||fortress(c))continue
- const reporter=trapped.get(u.i)||live(s).filter(a=>region(a)===c.zone||c.links.includes(a.loc)).sort((a,b)=>dist(c,C[a.loc])-dist(c,C[b.loc]))[0]
+ const reporter=trapped.get(u.i)||live(s).filter(a=>!L.broken(a)&&(region(a)===c.zone||c.links.includes(a.loc))).sort((a,b)=>dist(c,C[a.loc])-dist(c,C[b.loc]))[0]
  const before=u.n
  // 可化整为零留在当地，或穿过包围圈向两至三程内的友城转移。
  const routes=new Set(c.links)
@@ -842,14 +881,14 @@ function step(s,o,force=false){
  if(C[u.loc].red&&supply.upkeep)modify(u,-supply.upkeep,-supply.upkeep)
  if(F.cut(s,C[u.loc])&&support(region(u))!=='trust')modify(u,-3,-2)
  if(s.stock<10)modify(u,-4,-3)
- if(s.t>118)intel.file(u,C[u.loc],'wear',loss(u,Math.ceil(u.n*.018)),0)
+ if(s.t>118)intel.file(u,C[u.loc],'wear',loss(u,Math.ceil(u.n*.018),false),0)
  }
  s.stock=clamp(s.stock+Math.min(6,1+Math.floor(count(s)/26))-supply.upkeep,0,150)
  const lostNorth=!s.northLost&&(unlocked||F.northSecured(s))
  if(lostNorth)s.northLost=true
  // 新兵先经历完整一周，余下未训人员逐周减半。周末新报到的部队不重复领兵。
  for(const u of s.units)if(u.raw)u.raw=Math.floor(u.raw/2)
- const levies=L.press(s,o)
+ const levies=L.press(s,o,intel.dispatches)
  const arrival=L.mobilize(s,unit)
  if(arrival){
    notices.push(arrival.leader+' · '+arrival.name+'报到')
@@ -902,7 +941,7 @@ function step(s,o,force=false){
  summary.undo=undo()
  return summary
 }
-return {start,restore,archive,forceReport,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts}
+return {start,restore,archive,forceReport,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Game
 

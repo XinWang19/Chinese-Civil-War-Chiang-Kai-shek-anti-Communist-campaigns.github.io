@@ -169,6 +169,10 @@ const Timeline = ((W)=>{
      else if(lines.includes(name+'重建')||u.rebuilt)row.note='已重建'
      else if((a.dispatches||[]).some(r=>r.who===i&&r.kind==='rout'))row.note='退守'
      else if(before.has(i)&&before.get(i).loc!==loc)row.note='移驻'
+     const disorder=a.dispatches?.find(r=>r.who===i&&r.disorder)?.disorder
+     if(disorder)row.note=disorder==='失散'?'守住，官兵失散':disorder
+     const levy=a.levies?.rows.find(r=>r.who===i)
+     if(levy)row.note=[row.note,(levy.priority||'征补')+' +'+levy.n/10+'万'].filter(Boolean).join(' · ')
      if(lines.some(l=>l.startsWith('亲自督战 · '+leader+'下周')))row.visit=Math.min(100,u.ctrl+10)
      own.push(row)
      byId.set(i,row)
