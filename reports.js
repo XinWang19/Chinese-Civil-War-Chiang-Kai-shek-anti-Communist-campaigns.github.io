@@ -12,16 +12,17 @@ const Reports = ((W) => {
     const rows=[]
     for (const r of a?.dispatches||[]) {
       if ((!r.destroyed && r.kind!=='wiped') || r.who==null || W.pla(r.who)) continue
-      const [name,leader]=W.roster[r.who]
+      const [,leader]=W.roster[r.who]
       const deputy=a.ruling?.ok && a.ruling.who===r.who ? a.ruling : null
-      const officer={who:r.who,name:r.sender||name,leader:r.leader||deputy?.next||leader,face:r.face??deputy?.nextFace,place:r.place}
+      const officer={who:r.who,name:r.sender||D.at(r.who,a.t??0),leader:r.leader||deputy?.next||leader,face:r.face??deputy?.nextFace,place:r.place}
       // 早期存档没有去向，上一版则把尚未区分的投降者一律记为逃跑。
       const fate=W.officerFate(officer)
       const legacy=!r.fate || (r.fate==='逃跑' && fate==='投降')
       // 旧档没有末电，限用该周末有记录的驻军，排除战后才报到的部队。空串表示当时未指责友军。
       const relief=r.relief??(a.board&&frame?.t===a.t+1&&!frame.estimated?
         reliefWire(frame,officer,W.byName[r.place],r.kind,a.undo?.seed?.[0],a):'')
-      rows.push({...officer,fate:legacy?fate:r.fate,legacy,...(relief?{relief}:{})})
+      const excuse=lossExcuse(a,r,officer.name,rows)
+      rows.push({...officer,fate:legacy?fate:r.fate,legacy,...(relief?{relief}:{}),...(excuse?{excuse}:{})})
     }
     return rows
   }
@@ -68,6 +69,41 @@ const Reports = ((W) => {
   function heavyLosses(r,t,seed,index){
     const draw=sample(seed^Math.imul(t+1,0x85ebca6b)^Math.imul(index+1,0xc2b2ae35))
     return draw<.2+.4*(100-r.ctrl)/100
+  }
+  // 战区为覆没呈辩。以下都是电文里的说辞，不是战场判定或核查结论。
+  const excuses={
+    battle:[
+      '共军使用人海战术，前队甫退，后队又至。我部弹药打尽，实非官兵作战不力。',
+      '共军乘夜穿插，沿途割断电话线。突围命令送到时，最后一条出路已被封死。',
+      '阵地上空浓雾不散，地面联络布板无法辨认。几次空投，粮弹多落敌手。',
+      '共军冒用友军电台呼号，连发两道相反的调令。各部奉令转进，反遭分割。',
+      '后方送到的子弹与前线枪械口径不合。守军空有整箱弹药，竟无一发可用。',
+      '共军换穿我军制服，混入收容队伍。及至查明，指挥所已遭内外夹攻。'
+    ],
+    attack:[
+      '共军佯退诱我深入，旋以人海战术自两翼反扑。原报敌情与实况相差悬殊。',
+      '向导误认岔路，前卫已与共军接火，炮队尚在数十里外，未能协同。',
+      '出发前侦察机报称敌已远遁，哪知共军主力隐伏沿途，专候我军通过。'
+    ],
+    wear:[
+      '沿途收容站接连迁移，掉队官兵无处报到。各部名册虽空，实非临阵溃散。',
+      '粮秣车队久候不至，官兵分头觅食。待到奉令集合，已找不到原定的收容地点。'
+    ]
+  }
+  function lossExcuse(a,r,name,rows){
+    // 按当周番号或原定编制判断，不以后台实有人数泄露瞒报的损失。
+    if(W.local(r.who)||(!/[兵军]团$/.test(name)&&W.roster[r.who][3]<50))return ''
+    const pool=r.kind==='wear'?excuses.wear:
+      ['barrier','capture','repelled'].includes(r.kind)?excuses.attack:excuses.battle
+    // 只用原报中的周次、档案号和报损数。重看、核查和读取旧档时保持原话。
+    const draw=sample(Math.imul((a.t??0)+1,0x85ebca6b)^Math.imul(r.who+1,0x27d4eb2d)^Math.imul((r.loss??0)+1,0xc2b2ae35))
+    // 单封战报损失已达十万，优先归咎于人海战术。同周各部尽量不重复。
+    const start=r.loss>=100?0:Math.floor(draw*pool.length)
+    for(let i=0;i<pool.length;i++){
+      const line=pool[(start+i)%pool.length]
+      if(!rows.some(d=>d.excuse===line))return line
+    }
+    return pool[start]
   }
   // 旧怨只影响守军末电的措辞。按在任主官双向匹配，副职接任后不继承。
   const rivalries=[

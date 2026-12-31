@@ -443,6 +443,8 @@ dialog::backdrop{background:#070e17a1;backdrop-filter:blur(3px)}
 .sender small{display:block;color:#aab8bf;margin-top:3px}
 .sender>span{padding:1px 5px 1px 7px;letter-spacing:2px;white-space:nowrap;margin-left:auto;border:1px solid;font:700 14px/1.45 var(--serif);transform:rotate(-5deg);color:var(--mark)}
 .telegram p{border-top:1px solid #bbc7d225;padding-top:7px;color:#dbd1bd}
+.losses .excuse{border:0;padding:0;margin:3px 0;line-height:1.75;color:#e0d6c3;text-wrap:balance}
+.excuse b{display:inline-block;margin-right:4px;padding:0 5px;border:1px solid #c8a37380;color:#e6c38b;font:600 13px/1.5 var(--serif);letter-spacing:1px}
 .losses .reliefClaim{border:0;border-left:2px solid #c66e4c;padding:0 0 0 9px;margin:6px 0 10px;color:#f3c9ac;line-height:1.55}
 .telegram .claim{display:inline-block}
 .telegram .claim.corrected{color:#ffb19b}
