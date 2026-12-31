@@ -758,7 +758,12 @@ function render(){
  panel.scrollTop=0
 }
 function showMenu(){
- const slots=[1,2,3].map(k=>{const a=read(k);return `<div class="slot">${k}　${a?G.date(a.t):'空存档'} ${btn('save','保存',k)}${btn('load','读取',k,'',!a)}</div>`}).join('')
+ const slots=[1,2,3].map(k=>{
+   const a=read(k)
+   // 不同推演可能在同一天结束，来电总数便于分辨终局档。
+   const detail=a?.end?`<br><small>${a.t} 周 · ${a.log.reduce((n,r)=>n+(r.dispatches?.length||0),0)} 封来电</small>`:''
+   return `<div class="slot"><div>${k}　${a?G.date(a.t):'空存档'}${detail}</div>${btn('save','保存',k)}${btn('load','读取',k,'',!a)}</div>`
+ }).join('')
  const backup=read('beforeRewind')
  const switchBack=backup?btn('backup',icon('rewind',18)+'<div>回档前备份<small>'+saveLabel(backup)+'</small></div><span>切换进度</span>'+icon('right',15),'','row backupLink'):''
  const incoming=offerBundle()?btn('bundle','导入随附推演 '+icon('right',15),'','row'):''
