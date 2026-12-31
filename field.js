@@ -1,6 +1,7 @@
 // 野战部队的补给、局部接战与行军。城市归属仍由战斗引擎判定。
 const Field=((W)=>{
- const {byName:N,cities:C,roster}=W
+ const {byName:N,cities:C,roster,dist}=W
+ const Infra=typeof module!=='undefined'?require('./facilities'):Facilities
  const index=leader=>roster.findIndex(r=>r[1]===leader)
  const liu=index('刘伯承'),su=index('粟裕'),chen=index('陈毅')
  const foothills=['宣化店','六安','信阳','随州','孝感']
@@ -25,18 +26,30 @@ const Field=((W)=>{
    if(!u.red||!u.n||!loss)return
    u.eq=Math.min(100,u.eq+Math.min(8,2+Math.floor(loss/3)))
  }
- // 取最短陆路的第一站。目标城名表示附近通路，经过城郊不等于控制城市。
- function nextHop(from,to,viaCity){
+ // 指定目标仍走最短陆路。只有不增加敌占节点、不把畅通的第一站换成敌城时，才改走损毁较轻的同程路线。
+ function nextHop(s,from,to,viaCity){
    if(from===to)return from
-   const via=new Map([[to,to]]),queue=[to]
+   const via=new Map([[to,{steps:0,cost:0,enemy:0}]]),queue=[to]
    for(const at of queue){
-     for(const k of C[at].links)if(!via.has(k)){
-       if(k===from)return at
-       if(viaCity&&!viaCity(C[k]))continue
-       via.set(k,at)
-       queue.push(k)
+     if(at===from)break
+     const tail=via.get(at),steps=tail.steps+1
+     const cost=tail.cost+Infra.aversion(s,at),enemy=tail.enemy+Number(!s.red[at])
+     for(const k of C[at].links){
+       if(k!==from&&viaCity&&!viaCity(C[k]))continue
+       const old=via.get(k)
+       if(old&&(old.steps!==steps||old.cost<=cost||old.enemy<enemy||s.red[old.hop]&&!s.red[at]))continue
+       if(!old)queue.push(k)
+       via.set(k,{steps,cost,enemy,hop:at})
      }
    }
+   return via.get(from)?.hop
+ }
+ // 后方部队自由接近战线时，只考虑仍能向目标靠近的替代道路。
+ function approach(s,from,roads,goal){
+   const distance=id=>dist(C[id],goal)
+   const forward=roads.filter(id=>distance(id)<distance(from))
+   const score=id=>distance(id)+(forward.length?Infra.aversion(s,id)*1.5:0)
+   return (forward.length?forward:roads).reduce((a,b)=>score(b)<score(a)?b:a)
  }
  // 通常从 1949 年起两路入关。提前调动也沿用原棋子，不能另造一支四野。
  // 限定南下通路，避免因西部地图节点较疏而绕行陕北，也不为后方易手而整军折返。
@@ -75,7 +88,7 @@ const Field=((W)=>{
  // 只返回相邻的一步，前方的敌城必须逐座攻下。华北未定时先在本区寻歼。
  function pursuit(s,u,northHeld){
    const first=axes.get(u.i).slice(0,2).find(name=>!s.red[N[name].id])
-   if(first)return nextHop(u.loc,N[first].id,corridor)
+   if(first)return nextHop(s,u.loc,N[first].id,corridor)
    const posts=new Set(),gates=new Set()
    for(const v of s.units){
      if(!v.n||v.red)continue
@@ -107,10 +120,10 @@ const Field=((W)=>{
    if(onOffensive(s.t,u.i,s.earlyPass)){
      const front=sector(C[u.loc])
      const target=axes.get(u.i).find(name=>!s.red[N[name].id]&&sector(N[name])>=front)
-     if(target)return nextHop(u.loc,N[target].id,corridor)
+     if(target)return nextHop(s,u.loc,N[target].id,corridor)
    }
    // 西南各部沿实际道路转向成渝。只走一站，遇到守军仍须由战斗引擎判定。
-   if(goal&&!(u.regroupUntil>s.t)&&southwest(C[u.loc]))return nextHop(u.loc,goal.id,southwest)
+   if(goal&&!(u.regroupUntil>s.t)&&southwest(C[u.loc]))return nextHop(s,u.loc,goal.id,southwest)
  }
  const path=['菏泽','商丘','淮北','宿县','阜阳','宣化店'].map(name=>N[name].id)
  // 6 月底鲁西南集结，8 月上旬起南下。允许因失散、阻击或绕行而错过时机。
@@ -134,7 +147,7 @@ const Field=((W)=>{
    // 过陇海线后可一周两程。遇调防、清查或固守时，按沿途驻军逐站结算。
    const steps=s.t===59?2:1
    for(let j=0;j<steps;j++){
-     const to=nextHop(u.loc,path[plan.stage])
+     const to=nextHop(s,u.loc,path[plan.stage])
      if(to==null){plan.done=true;break}
      const c=C[to],mode=order(s,c.zone)
      const scan=mode==='scan'||support(c.zone)==='scan'
@@ -206,6 +219,6 @@ const Field=((W)=>{
    intel.file(v,c,'contact',own,hit)
    log(place+'方面，'+v.name+'一部在'+c.name+'外围接战，'+(protectedLine?'在掩护下收拢。':'先头部队受损，主力尚在。'))
  }
- return {replenish,recover,march,contact,offensive,onOffensive,inland,northeastArmy,occupationStep,rush,assault,pursuit}
+ return {replenish,recover,march,contact,offensive,onOffensive,inland,northeastArmy,occupationStep,rush,assault,pursuit,approach}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Field

@@ -8,6 +8,22 @@ const Facilities=(W=>{
  const rating=value=>value>=60?'重损':value>=30?'中损':value?'轻损':'完好'
  const risk=value=>value<60?0:15+Math.round((value-60)*.75)
  const motionRisk=(s,from,to)=>risk(Math.max(s.damage[from],s.damage[to]))
+ // 解放军只比较周初的可选道路。重损节点的相对权重从 65% 降至 25%，不会判定机动失败。
+ function aversion(s,id){
+   const n=s.damage?.[id]||0
+   return n<60?0:.35+(n-60)/100
+ }
+ function chooseRoad(s,roads,draw,objectives){
+   const weights=roads.map(id=>objectives?.has(id)?1:1-aversion(s,id))
+   // 使用原有的选路抽签。同样的路况保留原来的选择和随机数序列。
+   if(weights.every(w=>w===weights[0]))return roads[Math.floor(draw*roads.length)]
+   let point=draw*weights.reduce((a,b)=>a+b,0)
+   for(let i=0;i<roads.length;i++){
+     point-=weights[i]
+     if(point<0)return roads[i]
+   }
+   return roads.at(-1)
+ }
  const sweepWeeks=(s,id)=>Math.max(0,(s.sweeps?.[id]||0)-s.t)
  const covertRate=(s,id)=>sweepWeeks(s,id) ? .8 : 1
  const levySize=6,levyMorale=5,sweepDamage=12,scorchDamage=70,salvage=3
@@ -66,6 +82,6 @@ const Facilities=(W=>{
    }
    return {battle,sweep,scorch,finish}
  }
- return {riverWeek,flood,initial,rating,risk,motionRisk,sweepWeeks,covertRate,levySize,levyMorale,sweepDamage,scorchDamage,salvage,restore,snapshot,unpack,weekly}
+ return {riverWeek,flood,initial,rating,risk,motionRisk,aversion,chooseRoad,sweepWeeks,covertRate,levySize,levyMorale,sweepDamage,scorchDamage,salvage,restore,snapshot,unpack,weekly}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Facilities

@@ -448,6 +448,7 @@ function step(s,o,force=false){
  return l
  }
  const choice=a=>a[Math.floor(random(s)*a.length)]
+ const roadChoice=ids=>Infra.chooseRoad(s,ids,random(s))
  const retreat=(u,from,att,rout=false)=>{
  let dest=C[from].links.filter(k=>s.red[k]===u.red)
  // 城已易手，若退往某邻城就会立即被围，优先保留还有后路的选择。
@@ -456,7 +457,7 @@ function step(s,o,force=false){
    if(safe.length)dest=safe
  }
  if(dest.length){
- u.loc=!u.red&&support(region(u))==='pull'?dest.sort((a,b)=>threat(C[a])-threat(C[b]))[0]:choice(dest)
+ u.loc=u.red?roadChoice(dest):support(region(u))==='pull'?dest.sort((a,b)=>threat(C[a])-threat(C[b]))[0]:choice(dest)
  if(!u.red)onRetreat(from)
  if(rout){
    log(u.name+'在'+C[from].name+'失去指挥，余部溃退至'+C[u.loc].name+'。')
@@ -804,21 +805,25 @@ function step(s,o,force=false){
    const open=available.filter(c=>!wouldPursue(c,team))
    return open.length<available.length&&random(s)<avoidPursuit ? open : available
  }
+ // 战役目标、北方围攻和指定行军优先，路况只影响可自由选择的方向。
+ const drives=F.operations(s),advantage=F.northAdvantage(s)
+ const objectives=new Set([...drives,...F.northernOperations(s,advantage)].flatMap(d=>d.goals.map(c=>c.id)))
  function selectFront(candidates,local=false){
+   // 地方守备压力没有野战部队经过，仍按原规则攻城。
+   const pick=pool=>local?choice(pool):C[Infra.chooseRoad(s,pool.map(c=>c.id),random(s),objectives)]
    if(expel){
      const team=live(s)
      const forward=candidates.filter(c=>F.shield(s,c)===1)
      const pool=forward.length?forward:candidates
      const defended=pool.filter(c=>team.some(u=>u.loc===c.id)&&!wouldPursue(c,team))
-     return choice(defended.length&&random(s)<.8 ? defended : pool)
+     return pick(defended.length&&random(s)<.8 ? defended : pool)
    }
    const main=candidates.filter(c=>!F.deferWest(s,c))
    if(main.length)candidates=main
    // 只有临时警务队驻守的城市仍是薄弱目标，普通保安部队和正规军照常掩护。
    const exposed=candidates.filter(c=>F.shield(s,c)===1&&(!local||!live(s).some(u=>u.loc===c.id&&!W.police(u.i))))
-   return choice(exposed.length?exposed:candidates)
+   return pick(exposed.length?exposed:candidates)
  }
- const advantage=F.northAdvantage(s)
  const autumn=s.t>=166 // 1949 年 9 月 3 日开始的第一周
  const pursuits=[]
  // 优先打有驻军、退路少的据点。先在东北和华北争取局部歼灭，九月后扩及各战区。
@@ -834,7 +839,8 @@ function step(s,o,force=false){
      const {odds}=assessment(u,c,def)
      if(odds<(north?.55:.65))continue
      const exitsLeft=exits(s,c,false).length
-     const value=odds+(exitsLeft<=1?.25:0)+(north?.4:0)+(c===F.sichuanGoal(s) ? .6 : 0)
+     const detour=objectives.has(id)?0:.18*Infra.aversion(s,id)
+     const value=odds+(exitsLeft<=1?.25:0)+(north?.4:0)+(c===F.sichuanGoal(s) ? .6 : 0)-detour
      if(value>score){best=id;score=value}
    }
    return best
@@ -889,7 +895,7 @@ function step(s,o,force=false){
  if(u.n&&surrounded(s,u)&&roads.length){
  // 转移时也遵守西南进攻次序，避免借夜间转移绕过尚未打通的通道。
  const routes=roads.filter(id=>!F.deferWest(s,C[id])&&F.effort(s,C[id])>0)
- u.loc=choice(routes.length?routes:roads)
+ u.loc=roadChoice(routes.length?routes:roads)
  u.hide=clamp(u.hide+12)
  }
  }
@@ -938,7 +944,7 @@ function step(s,o,force=false){
  }else attack(u,id)
  }else{
  const front=C.filter(x=>!s.red[x.id]&&x.zone!=='台湾'&&!F.deferWest(s,x)&&(!stayOutside||!H.inland(x))).sort((a,b)=>dist(a,c)-dist(b,c))[0]
- if(front&&roads.length)u.loc=roads.slice().sort((a,b)=>dist(C[a],front)-dist(C[b],front))[0]
+ if(front&&roads.length)u.loc=H.approach(s,u.loc,roads,front)
  }
  if(u.n)u.n=Math.min(u.base*2,u.n+2)
  }
@@ -977,7 +983,7 @@ function step(s,o,force=false){
  log((drive?drive.title+' · ':'')+c.name+'防线瓦解，守军撤离。')
  }
  }
- for(const d of F.operations(s))pressure(d.rate,d)
+ for(const d of drives)pressure(d.rate,d)
  for(const d of F.northernOperations(s,advantage))pressure(d.rate,d)
  pressure(phase.pressure)
  // 提前入关且平津实际失守后，其他战线才跟进。仍逐城检查接壤、守备与补给。
@@ -1010,7 +1016,7 @@ function step(s,o,force=false){
  let outcome='全歼属实'
  if(left){
  const moved=rear.length&&random(s)<.5
- if(moved)u.loc=choice(rear)
+ if(moved)u.loc=roadChoice(rear)
  u.hide=95;u.seen=0;u.scatterUntil=s.t+4
  u.mor=clamp(u.mor-12);u.eq=clamp(u.eq-15)
  outcome=moved?'残部已转移':'残部化整为零潜伏'
