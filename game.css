@@ -130,6 +130,34 @@ button.stamp:hover{background:#a94430}
 .trendCard>span{display:flex;align-items:center;font-weight:600;gap:5px}
 .trendCard small{margin-left:auto;font-size:12px}
 .trend{display:block;width:100%;height:auto;fill:#b5c3c9;font:13px Georgia,serif}
+#strengthTrend{display:grid;grid-template-columns:minmax(0,1fr);align-self:center;width:100%;max-width:560px;flex:none;padding:12px 13px 10px;margin:3px 0 5px;border:1px solid var(--edge);background:linear-gradient(150deg,#1d324366,#0a141ed9);font-variant-numeric:tabular-nums}
+.strengthTitle,.strengthLegend,.strengthLegend span,.strengthRead{display:flex;align-items:center;justify-content:space-between}
+.strengthTitle{color:var(--gold);font:700 17px var(--serif);letter-spacing:1px}
+.strengthTitle small{font:12px 'Microsoft YaHei',sans-serif;letter-spacing:0}
+.strengthBlue{color:#7ac8ff}
+.strengthRed{color:#ff8878}
+.strengthLegend{margin:11px 0 6px;font-size:13px}
+.strengthLegend span{gap:7px}
+.strengthLegend span:before{content:'';width:8px;height:8px;background:currentColor}
+.strengthLegend .strengthBlue:before{border-radius:50%}
+.strengthLegend .strengthRed:before{transform:rotate(45deg)}
+.strengthLegend b{font:600 21px/1.2 Georgia,serif}
+.strengthPlot{width:100%;display:block;touch-action:pan-y;cursor:crosshair;user-select:none;fill:#b9c9d2;font:14px 'Microsoft YaHei',sans-serif}
+.strengthGrid{stroke:#afc7d52e}
+.strengthPlot polyline{fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.strengthCursor .strengthBlue,.strengthCursor .strengthRed{fill:currentColor;stroke:#12202b;stroke-width:1.6}
+#strengthRange{width:calc(84.12% + 16px);margin:2px 0 1px calc(9.41% - 8px);height:24px;accent-color:var(--gold);cursor:pointer}
+.strengthRead,.strengthJump{font-size:13px;color:var(--gold)}
+.strengthRead span{color:#d6dfe2;white-space:nowrap}
+.strengthRead button,.strengthJump{gap:3px;min-height:28px}
+.strengthJump{border-top:1px solid var(--edge);margin-top:5px;padding-top:8px;justify-content:space-between;text-align:left}
+#strengthTrend>small{margin-top:5px}
+@media(max-width:370px){
+ #strengthTrend{padding-inline:9px}
+ .strengthRead,.strengthJump{font-size:12px}
+ .strengthLegend span{gap:5px}
+ .strengthLegend b{font-size:19px}
+}
 #weekRange{width:85%;margin:1px 0 1px 9%;accent-color:var(--gold);cursor:pointer}
 #weekEntry{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:14px}
 #weekEntry button{color:var(--gold);font-size:13px}

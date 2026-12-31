@@ -1,4 +1,4 @@
-// 用双方已经确认的城市易手重建战局，不读取未核实的伤亡。
+// 控城走势只读已经确认的城市易手。双方实际兵力仅在终局解密。
 // 周数为完成的回合数，0 表示开局。最后的剧情清盘不写进曲线。
 const Timeline = ((W)=>{
  const R=typeof module!=='undefined'?require('./reports'):Reports
@@ -204,6 +204,25 @@ const Timeline = ((W)=>{
    for(let i=s.log.length-1;i>=0;i--)values.push(values.at(-1)+s.log[i].delta)
    return values
  }
+ // 兵力以千人为单位。只在副本上逆推一次，按当周阵营计算，含隐蔽和失散中的残部。
+ // 老版本可能在终局清空国军，或只留下带迷雾的地图，不能把估计数当作实数补进曲线。
+ function strengthSeries(s){
+   if(!s.end)return []
+   if(s.finalEvac>0&&!s.log[0]?.board&&!s.units.some(u=>!u.red&&u.n))return []
+   const units=structuredClone(s.units),first=earliest(s),points=[]
+   for(let t=s.t;t>=first;t--){
+     let blue=0,red=0
+     for(const u of units)if(u.n>0){
+       if(u.red)red+=u.n
+       else blue+=u.n
+     }
+     points.push({t,blue,red})
+     if(t===first)break
+     const patch=s.log[s.t-t].undo.units
+     if(patch)applyUndo(units,structuredClone(patch))
+   }
+   return points.reverse()
+ }
  function assess(s){
    const v=series(s),end=v.length-1
    const peak=Math.max(...v.slice(0,53)), late=Math.min(170,end)
@@ -252,6 +271,6 @@ const Timeline = ((W)=>{
      return {city,date,change,report,week:report==null?null:s.log[report].t+1}
    })
  }
- return {start,series,assess,milestones,snapshot,archive,forceReport,applyNotices,checkpoint,earliest,canRewind,rewind}
+ return {start,series,strengthSeries,assess,milestones,snapshot,archive,forceReport,applyNotices,checkpoint,earliest,canRewind,rewind}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Timeline

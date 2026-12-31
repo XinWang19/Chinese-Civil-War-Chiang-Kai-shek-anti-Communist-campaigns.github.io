@@ -777,6 +777,71 @@ function milestones(){
  <small>东野主力自 1948.11.23 起向冀东开进。12 月 5 日密云失守，国军据此判断东野已有部队入关。</small>
  ${march}<small>本局按周结算。日期对照不改变战局，也不计入五城判定。</small>`)
 }
+// 终局才建立曲线。拖动只移动标记和更新读数，绝不改变当前存档或回看地图。
+function strengthChart(root){
+ const points=Timeline.strengthSeries(s)
+ if(!points.length){root.hidden=true;return}
+ const first=points[0].t,last=points.at(-1),span=last.t-first
+ const peak=Math.max(...points.map(p=>Math.max(p.blue,p.red)))
+ const step=[50,100,200,250,500,750,1000].find(v=>v*4>=peak)||Math.ceil(peak/400)*100
+ const ticks=Math.max(1,Math.ceil(peak/step)),cols=Math.min(3,span)
+ const x=t=>32+286*(t-first)/(span||1),y=n=>146-134*n/(ticks*step)
+ const line=key=>points.map(p=>x(p.t).toFixed(2)+','+y(p[key]).toFixed(2)).join(' ')
+ const over=!first&&points[0].blue>=points[0].red&&points.find(p=>p.red>p.blue)
+ const chart=span?`<svg class="strengthPlot" viewBox="0 0 340 174" role="img" aria-label="国军与解放军实有兵力折线图，单位万人">
+   ${times(ticks+1,j=>`<path class="strengthGrid" d="M32 ${y(j*step)}H318"/><text x="25" y="${y(j*step)+4}" text-anchor="end">${j*step/10}</text>`)}
+   ${times(cols+1,j=>{
+     const t=first+Math.round(j*span/cols)
+     return `<path class="strengthGrid" stroke-dasharray="3 5" d="M${x(t)} 12V146"/><text x="${x(t)}" y="167" text-anchor="middle">${t?t+'周':'开局'}</text>`
+   })}
+   <polyline class="strengthBlue" points="${line('blue')}"/>
+   <polyline class="strengthRed" points="${line('red')}"/>
+   <g class="strengthCursor">
+     <path d="M0 6V151" stroke="#f3d9a1" stroke-dasharray="3 3"/>
+     <circle class="strengthBlue" r="4.6"/>
+     <path class="strengthRed" d="M0 -5.7L5.7 0 0 5.7 -5.7 0Z"/>
+   </g>
+ </svg>
+ <input id="strengthRange" type="range" min="${first}" max="${last.t}" value="${last.t}" aria-label="按周查看双方实有兵力">`:''
+ root.innerHTML=`<div class="strengthTitle"><b id="strengthTitle">国共兵力走势</b><small>实有兵力 · 万人</small></div>
+ <div class="strengthLegend"><span class="strengthBlue">国军 <b></b></span><span class="strengthRed">解放军 <b></b></span></div>
+ ${chart}
+ <div class="strengthRead"><span></span>${btn('report','本周战报'+icon('right',13),0)}</div>
+ ${over?`<button type="button" class="strengthJump">第 ${over.t} 周 · 解放军兵力首次超过国军${icon('right',13)}</button>`:''}
+ ${first?`<small>${span?'此旧档从第 '+first+' 周末起有实数记录。':'此旧档只保留了终局兵力，无法绘制逐周曲线。'}</small>`:''}`
+ const range=root.querySelector('input'),plot=root.querySelector('svg.strengthPlot')
+ const read=root.querySelector('.strengthRead'),link=read.querySelector('button')
+ const show=t=>{
+   const p=points[t-first],label=t?'第 '+t+' 周末':'开局'
+   root.querySelector('.strengthLegend .strengthBlue b').textContent=(p.blue/10).toFixed(1)
+   root.querySelector('.strengthLegend .strengthRed b').textContent=(p.red/10).toFixed(1)
+   read.querySelector('span').textContent=label+'　'+G.date(t)
+   link.dataset.a=t?'report':'viewWeek'
+   link.dataset.id=t?s.t-t:0
+   link.innerHTML=(t?'本周战报':'开局地图')+icon('right',13)
+   if(!range)return
+   range.value=t
+   range.setAttribute('aria-valuetext',label+'，'+G.date(t)+'，国军 '+num(p.blue)+'，解放军 '+num(p.red))
+   const cursor=plot.querySelector('.strengthCursor')
+   cursor.setAttribute('transform','translate('+x(t)+' 0)')
+   cursor.querySelector('circle').setAttribute('cy',y(p.blue))
+   cursor.querySelector('.strengthRed').setAttribute('transform','translate(0 '+y(p.red)+')')
+ }
+ show(last.t)
+ if(!range)return
+ range.oninput=()=>show(range.valueAsNumber)
+ const seek=e=>{
+   const box=plot.getBoundingClientRect(),at=(e.clientX-box.left)*340/box.width
+   show(first+Math.round(span*Math.max(0,Math.min(1,(at-32)/286))))
+ }
+ plot.onpointerdown=e=>{
+   if(e.button!==0)return
+   plot.setPointerCapture(e.pointerId)
+   seek(e)
+ }
+ plot.onpointermove=e=>{if(plot.hasPointerCapture(e.pointerId))seek(e)}
+ if(over)root.querySelector('.strengthJump').onclick=()=>show(over.t)
+}
 function finish(){
  const changes=s.log.filter(a=>a.defection),peace=changes.filter(a=>a.defection.peace).length
  const reports=s.log.flatMap(a=>a.dispatches||[])
@@ -790,12 +855,14 @@ function finish(){
  const strength=last.length||!s.finalEvac?`<p>撤离前国军账面 ${forceTotal(last)}，实有 ${num(last.reduce((n,u)=>n+u.n,0))}。各周战报可查双方军团实数。</p>`:''
  const debrief=reports.length?`<div class="intel-note">战后复盘 · ${reports.length} 封来电中有 ${errors.length} 封失实${strength}<p>原报合计虚报战果 ${people(over)}，瞒报损失 ${people(short)}。</p>${pockets}${relief}${btn('tab','查阅解密战报 '+icon('right',15),2)}</div>`:''
  panel.innerHTML=`<div class="scene" style="background-position:center bottom"><div>终章　${G.date(s.t)}</div><h1>战败逃台</h1></div><div class="list"><h2>大陆指挥结束</h2><p>您以蒋介石的身份指挥了 ${s.t} 周。专机已降落台北。${s.finalCities?'撤离前最后一份周报里，还有 '+s.finalCities+' 座大陆据点在手。地图保留了当时的战线。':'大陆据点已全部陷落。'}</p>
+ <section id="strengthTrend" aria-labelledby="strengthTitle"></section>
  ${btn('milestones',icon('book',16)+'史实日期对照 '+icon('right',14),'','bookLink')}
  ${newsButton()}
  ${lostOfficers(s.log[0]).length?btn('report','末周覆没 · '+lostOfficers(s.log[0]).join('、'),0,'row'):''}
  ${fateButton()}
  ${levyButton()}
  <h3>共撤往台湾 ${num(s.evac)} 人</h3><p>其中最后抢运 ${num(s.finalEvac)} 人。越级手令遭拒 ${s.log.filter(a=>a.refusal).length} 次，强令引发投共 ${s.flips-changes.length} 次。${changes.length?'另有 '+(changes.length-peace)+' 部自发投共、'+peace+' 部接受和平改编。':''}</p>${corpsButton()}<p>大陆累计守城 ${s.holds} 城周</p>${chartButton()}${debrief}${btn('report','最后一周战报',0,'row')}${btn('restart','重新推演','','gold')}</div>`
+ strengthChart($('#strengthTrend'))
 }
 function render(){
  closeReplay()
