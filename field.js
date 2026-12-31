@@ -101,11 +101,16 @@ const Field=((W)=>{
    }
    return best
  }
- function offensive(s,u){
-   if(s.passPlan||!onOffensive(s.t,u.i,s.earlyPass)||!u.red||!u.n||u.scatterUntil>s.t||!s.red[u.loc])return
-   const front=sector(C[u.loc])
-   const target=axes.get(u.i).find(name=>!s.red[N[name].id]&&sector(N[name])>=front)
-   if(target)return nextHop(u.loc,N[target].id,corridor)
+ const southwest=c=>['四川','贵州','云南'].includes(c.prov)
+ function offensive(s,u,goal){
+   if(s.passPlan||!u.red||!u.n||u.scatterUntil>s.t||!s.red[u.loc])return
+   if(onOffensive(s.t,u.i,s.earlyPass)){
+     const front=sector(C[u.loc])
+     const target=axes.get(u.i).find(name=>!s.red[N[name].id]&&sector(N[name])>=front)
+     if(target)return nextHop(u.loc,N[target].id,corridor)
+   }
+   // 西南各部沿实际道路转向成渝。只走一站，遇到守军仍须由战斗引擎判定。
+   if(goal&&!(u.regroupUntil>s.t)&&southwest(C[u.loc]))return nextHop(u.loc,goal.id,southwest)
  }
  const path=['菏泽','商丘','淮北','宿县','阜阳','宣化店'].map(name=>N[name].id)
  // 6 月底鲁西南集结，8 月上旬起南下。允许因失散、阻击或绕行而错过时机。

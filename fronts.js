@@ -74,15 +74,30 @@ const Fronts=((W)=>{
      if(show&&!s.log.some(a=>a.note?.id===id))return {id,office,body}
    }
  }
- const screens={石家庄:70,长春:120,沈阳:121,锦州:119,济南:115,徐州:123,北平:133,天津:132,南京:146,太原:146,西安:149,武汉:148,上海:150,青岛:152,广州:170,重庆:177,成都:180}
+ // 11 月初先打通川黔通道，11 月 26 日当周主攻重庆，12 月 3 日当周才进逼成都。
+ const screens={石家庄:70,长春:120,沈阳:121,锦州:119,济南:115,徐州:123,北平:133,天津:132,南京:146,太原:146,西安:149,武汉:148,上海:150,青岛:152,广州:170,重庆:178,成都:179}
+ const basin=[N.重庆,N.成都],west=new Set([N.大理,N.保山,N.腾冲])
+ const southwest={from:175,until:180,title:'西南方向',goals:[...basin,N.贵阳,N.昆明],rate:1.13}
+ const roadsToChongqing=[N.贵阳,N.遵义,N.万县,N.宜宾,N.绵阳,N.铜仁,N.广元,N.宜昌,N.汉中]
+ const roadsToChengdu=[N.绵阳,N.宜宾,N.广元,N.汉中,N.康定]
+ const deferWest=(s,c)=>west.has(c)&&basin.some(city=>!s.red[city.id])
+ const sichuanGoal=s=>s.t>=southwest.from?basin.find(c=>!s.red[c.id]):undefined
  // 兵力尚未向要塞集中时以外围作战为主，守方仍有可能被截断退路。
  function effort(s,c){
    if(c.prov==='海南'||c.prov==='西藏')return .04
+   if(deferWest(s,c))return .06
+   if(basin.includes(c)&&s.t<screens[c.name]){
+     // 提前深入川北的孤军缺乏支援。十月起，川东、黔中通道均已打通才可提前试探。
+     if(s.t<southwest.from&&(s.t<170||held(s,'万县')||held(s,'贵阳')))return 0
+     return .025
+   }
    if(s.t<screens[c.name])return c.name==='长春' ? .06 : .18
    if(c.name==='沈阳'&&s.t<123&&held(s,'锦州'))return .28
    return 1
  }
  function shield(s,c){
+   // 终局早于成都战役。即使先头部队抵近，守军仍可依靠外围据点阻击。
+   if(c===N.成都&&s.t>=screens.成都)return c.links.some(i=>!s.red[i])?4:2.5
    if(s.t<screens[c.name])return c.links.some(i=>!s.red[i])?7:2.5
    if(c.name==='沈阳'&&s.t<123&&held(s,'锦州'))return 3
    if(s.t<146&&(c.y<31.45||['浙江','江西','福建'].includes(c.prov)))return 2.8
@@ -127,14 +142,23 @@ const Fronts=((W)=>{
    [148,156,'江汉方向','孝感 武汉 长沙 南昌',.77],
    [149,153,'关中方向','西安',.91],
    [156,167,'西北方向','西安 兰州 西宁 银川',.63],
-   [168,175,'华南方向','衡阳 韶关 广州 南宁',.95],
-   [175,180,'西南方向','贵阳 重庆 昆明 成都',1.13]
+   [168,175,'华南方向','衡阳 韶关 广州 南宁',.95]
  ].map(([from,until,title,names,rate])=>({from,until,title,goals:names.split(' ').map(n=>N[n]),rate}))
+ drives.push(southwest)
  function operations(s){
    return drives.filter(d=>s.t>=d.from&&s.t<d.until)
  }
  // 从接壤城市中选通往当前目标的前沿。目标已丢失可顺势推进到下一处。
  function priority(s,d,front){
+   if(d===southwest){
+     const goal=sichuanGoal(s)
+     if(goal){
+       if(effort(s,goal)===1&&front.includes(goal))return goal
+       // 进攻只能从相邻据点展开，主力尚未到齐时优先争夺进军通道。
+       const roads=goal===N.重庆?roadsToChongqing:roadsToChengdu
+       return roads.find(c=>front.includes(c))
+     }
+   }
    if(d.siege){
      // 优先切断守军最后一条补给线，再打驻军和已被多面包围的城镇。
      const posts=new Set(),gates=new Set()
@@ -217,6 +241,6 @@ const Fronts=((W)=>{
    }
    return [title,z,body,line]
  }
- return {phases,phase,earlyDefense,garrisonBonus,expel,northSecured,northern,northAdvantage,northernOperations,jiangnan,initiative,effort,shield,cut,links,supply,operations,priority,policies,support,event,note}
+ return {phases,phase,earlyDefense,garrisonBonus,expel,northSecured,northern,northAdvantage,northernOperations,jiangnan,initiative,effort,shield,deferWest,sichuanGoal,cut,links,supply,operations,priority,policies,support,event,note}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Fronts

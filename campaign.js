@@ -810,6 +810,8 @@ function step(s,o,force=false){
      const defended=pool.filter(c=>team.some(u=>u.loc===c.id)&&!wouldPursue(c,team))
      return choice(defended.length&&random(s)<.8 ? defended : pool)
    }
+   const main=candidates.filter(c=>!F.deferWest(s,c))
+   if(main.length)candidates=main
    // 只有临时警务队驻守的城市仍是薄弱目标，普通保安部队和正规军照常掩护。
    const exposed=candidates.filter(c=>F.shield(s,c)===1&&(!local||!live(s).some(u=>u.loc===c.id&&!W.police(u.i))))
    return choice(exposed.length?exposed:candidates)
@@ -830,7 +832,7 @@ function step(s,o,force=false){
      const {odds}=assessment(u,c,def)
      if(odds<(north?.55:.65))continue
      const exitsLeft=exits(s,c,false).length
-     const value=odds+(exitsLeft<=1?.25:0)+(north?.4:0)
+     const value=odds+(exitsLeft<=1?.25:0)+(north?.4:0)+(c===F.sichuanGoal(s) ? .6 : 0)
      if(value>score){best=id;score=value}
    }
    return best
@@ -883,7 +885,9 @@ function step(s,o,force=false){
  attack(u,u.loc)
  // 敌后袭取孤城后留下地方守备，机动部队趁当周夜色转移，避免重复困在同一据点。
  if(u.n&&surrounded(s,u)&&roads.length){
- u.loc=choice(roads)
+ // 转移时也遵守西南进攻次序，避免借夜间转移绕过尚未打通的通道。
+ const routes=roads.filter(id=>!F.deferWest(s,C[id])&&F.effort(s,C[id])>0)
+ u.loc=choice(routes.length?routes:roads)
  u.hide=clamp(u.hide+12)
  }
  }
@@ -909,7 +913,7 @@ function step(s,o,force=false){
    }
    continue
  }
- const advance=H.offensive(s,u)
+ const advance=H.offensive(s,u,F.sichuanGoal(s))
  // 畅通的后方线路每周行军一站。前方有守军时，按本阶段的出击率和攻防规则作战。
  if(advance!=null&&s.red[advance]){u.loc=advance;continue}
  if(random(s)>phase.red)continue
@@ -931,7 +935,7 @@ function step(s,o,force=false){
  u.loc=id;u.hide=clamp(u.hide+10)
  }else attack(u,id)
  }else{
- const front=C.filter(x=>!s.red[x.id]&&x.zone!=='台湾'&&(!stayOutside||!H.inland(x))).sort((a,b)=>dist(a,c)-dist(b,c))[0]
+ const front=C.filter(x=>!s.red[x.id]&&x.zone!=='台湾'&&!F.deferWest(s,x)&&(!stayOutside||!H.inland(x))).sort((a,b)=>dist(a,c)-dist(b,c))[0]
  if(front&&roads.length)u.loc=roads.slice().sort((a,b)=>dist(C[a],front)-dist(C[b],front))[0]
  }
  if(u.n)u.n=Math.min(u.base*2,u.n+2)
