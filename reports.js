@@ -1,6 +1,7 @@
 // 前线来电与参谋部复核。内部兵力、伤亡以千人计，兵力图和名册以万人显示。
 // 战斗始终使用 u.n，只有呈给玩家的兵力才计入未报损失。
 const Reports = ((W) => {
+  const D=typeof module!=='undefined'?require('./designations'):Designations
   const pending = r => r.checked == null
   const confidence = ctrl => ctrl >= 80 ? '较可信' : ctrl >= 50 ? '宜互证' : '须慎信'
   const sum = values => values.reduce((a,b) => a+b, 0)
@@ -55,17 +56,38 @@ const Reports = ((W) => {
     }
   }
 
+  function sample(seed){
+    let a = Math.imul(seed ^ seed >>> 15, seed | 1)
+    a ^= a + Math.imul(a ^ a >>> 7, a | 61)
+    return ((a ^ a >>> 14) >>> 0) / 4294967296
+  }
+  // 用周初种子和来电次序单独抽取措辞，不影响战斗、虚报数字或其他来电。
+  function heavyLosses(r,t,seed,index){
+    const draw=sample(seed^Math.imul(t+1,0x85ebca6b)^Math.imul(index+1,0xc2b2ae35))
+    return draw<.2+.4*(100-r.ctrl)/100
+  }
+  function repulse(r,droveOff=false){
+    return (r.kind==='defend'||r.kind==='sweep'||droveOff)&&!r.disorder&&!r.destroyed&&r.hit>0
+  }
+  // 旧档按周初记录补显原电口吻。核查批注和战后解密均不改动原话。
+  function claim(r,a,index){
+    if(r.kind==='annihilation'){
+      const surname=D.reportedEnemy(r,a.t)?.leader[0]
+      return surname?surname+'匪据称已被击毙。':''
+    }
+    const heavy=r.heavyLosses??(repulse(r)&&heavyLosses(r,a.t,a.undo?.seed?.[0]??0,index))
+    return heavy?'共军死伤惨重。':''
+  }
   // 发报随机数独立于战斗。每封电文只在结算时生成一次，随存档保存。
   function weekly(s) {
     const dispatches = []
-    let seed = (s.seed ^ Math.imul(s.t+1, 0x9e3779b9)) >>> 0
+    const openingSeed=s.seed
+    let seed = (openingSeed ^ Math.imul(s.t+1, 0x9e3779b9)) >>> 0
     function roll() {
       seed = (seed + 0x6d2b79f5) >>> 0
-      let a = Math.imul(seed ^ seed >>> 15, seed | 1)
-      a ^= a + Math.imul(a ^ a >>> 7, a | 61)
-      return ((a ^ a >>> 14) >>> 0) / 4294967296
+      return sample(seed)
     }
-    function file(u, city, kind, own, enemy, disorder) {
+    function file(u, city, kind, own, enemy, disorder, droveOff=false) {
       const ctrl = u.ctrl
       const risk = (100-ctrl)/100
       let loss = own, hit = enemy
@@ -94,12 +116,16 @@ const Reports = ((W) => {
         u.gaps ??= {}
         u.gaps[city.zone] = (u.gaps[city.zone] || 0) + own-loss
       }
-      dispatches.push({
+      const r={
         who:u.i, sender:u.name, ...signedBy(u), z:city.zone, place:city.name, kind, ctrl, loss, hit,
         ...(disorder && !destroyed ? {disorder} : {}),
         ...(destroyed ? {destroyed:true,fate:W.officerFate(u)} : {}),
         actual:{loss:own, hit:enemy}
-      })
+      }
+      if(repulse(r,droveOff)){
+        r.heavyLosses=heavyLosses(r,s.t,openingSeed,dispatches.length)
+      }
+      dispatches.push(r)
     }
     function defense(defenders, before, city, kind, enemy, weights=before) {
       // 用接战前的有效参战人数，累计取整防止战果重复。溃兵不领同城友军的战果。
@@ -117,7 +143,8 @@ const Reports = ((W) => {
     function annihilation(u,city,target,before,outcome,enemyName=target.name) {
       dispatches.push({
         who:u?.i??null,sender:u?.name,...signedBy(u),z:city.zone,place:city.name,kind:'annihilation',
-        ctrl:u?.ctrl??null,enemy:enemyName,loss:0,hit:before,
+        ctrl:u?.ctrl??null,enemy:enemyName,enemyLeader:target.leader,
+        ...(enemyName!==target.name?{enemyUnit:target.name}:{}),loss:0,hit:before,
         actual:{loss:0,hit:before-target.n,outcome}
       })
     }
@@ -160,6 +187,6 @@ const Reports = ((W) => {
     }
     return result
   }
-  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,hasPending,audit,totals,fallen,recordedFate}
+  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,claim,hasPending,audit,totals,fallen,recordedFate}
 })(typeof module!=='undefined'?require('./world'):World)
 if (typeof module !== 'undefined') module.exports = Reports

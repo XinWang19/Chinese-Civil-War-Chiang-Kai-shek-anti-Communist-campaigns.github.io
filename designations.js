@@ -26,6 +26,21 @@ const Designations=((W)=>{
  // 名称相同的两个棋子同属一个野战军，战报注明具体接战部队。
  const shared=u=>u.name==='华东野战军'||u.name==='第三野战军'
  const fieldName=u=>shared(u)||u.name==='第十九兵团'?u.name+u.leader+'部':u.name
+ // 新电记录当周主官与番号。旧电仅在名称能唯一对应一部时补名，避免混淆陈毅、粟裕两部。
+ function reportedEnemy(r,t=0){
+   if(r.enemyLeader)return {name:r.enemyUnit||r.enemy,leader:r.enemyLeader}
+   const matches=[]
+   for(const [i,[,leader]] of W.roster.entries()){
+     if(!W.pla(i))continue
+     const unit={name:at(i,t),leader}
+     if(fieldName(unit)===r.enemy)matches.push(unit)
+   }
+   return matches.length===1?matches[0]:null
+ }
+ function enemyLabel(r,t){
+   const unit=reportedEnemy(r,t)
+   return unit?unit.leader+'所部（'+unit.name+'）':r.enemy
+ }
  function history(u){
    const path=paths[u.i],last=path.findIndex(e=>e.name===u.name)
    if(last<0)return [{from:0,name:u.name}]
@@ -74,6 +89,6 @@ const Designations=((W)=>{
  const aliases=paths.flatMap((rows,i)=>[...rows,{name:W.roster[i][1],from:0}].map(r=>({...r,i})))
    // 双方都有第十九兵团。点名军令按国军番号匹配，敌军主官不参与指挥。
    .sort((a,b)=>b.name.length-a.name.length||Number(W.pla(a.i))-Number(W.pla(b.i)))
- return {at,fieldName,shared,history,update,sync,sender,identify}
+ return {at,fieldName,reportedEnemy,enemyLabel,shared,history,update,sync,sender,identify}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Designations

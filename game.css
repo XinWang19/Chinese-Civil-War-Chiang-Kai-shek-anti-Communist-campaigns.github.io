@@ -390,6 +390,7 @@ dialog::backdrop{background:#070e17a1;backdrop-filter:blur(3px)}
 .sender small{display:block;color:#aab8bf;margin-top:3px}
 .sender>span{padding:1px 5px 1px 7px;letter-spacing:2px;white-space:nowrap;margin-left:auto;border:1px solid;font:700 14px/1.45 var(--serif);transform:rotate(-5deg);color:var(--mark)}
 .telegram p{border-top:1px solid #bbc7d225;padding-top:7px;color:#dbd1bd}
+.telegram .claim{display:inline-block}
 .finding{border-top:1px dashed #cbb27d55;padding-top:8px;color:var(--mark);font-size:14px}
 @media(max-width:500px){
  .dialogBody{padding:15px;gap:10px}

@@ -590,7 +590,9 @@ function step(s,o,force=false){
  }else{
  if(!win&&def.length)H.recover(def[0],casualty)
  const enemyLoss=def.reduce((n,v,i)=>n+beforeDefense[i]-v.n,0)
- intel.file(u,c,win?'capture':'repelled',casualty,enemyLoss)
+ // 占领空城、敌人原地潜伏和我军进攻受挫都不算击退敌军。
+ const droveOff=win&&def.some(v=>v.n&&v.loc!==id)
+ intel.file(u,c,win?'capture':'repelled',casualty,enemyLoss,undefined,droveOff)
  }
  }
  B.begin(s,unit)

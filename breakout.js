@@ -40,7 +40,7 @@ const Breakout=((W)=>{
    const sender=s.units.filter(u=>!u.red&&u.n&&C[u.loc].zone===city.zone)
      .sort((a,b)=>W.dist(C[a.loc],city)-W.dist(C[b.loc],city))[0]
    // 这封电文报的是三个方向的合计，不能把分出的部队也列入歼敌数。
-   intel.annihilation(sender,city,{name:main.name,n:left},before,'主力分两路西出，另有一部向皖中转移')
+   intel.annihilation(sender,city,{name:main.name,leader:main.leader,n:left},before,'主力分两路西出，另有一部向皖中转移')
    log('宣化店方面报称全歼中原军区，正清点缴获。')
  }
  function advance(s,o,{take,random,intel,log,order}){
@@ -93,7 +93,8 @@ const Breakout=((W)=>{
    const wire=s.log.find(a=>a.t===0)?.dispatches?.find(r=>r.place==='宣化店'&&r.kind==='annihilation')
    if(!wire)return
    if(wire.checked!=null)return ['追查去向','中原','宣化店来电已核。各站重又通车，追兵却在岔路口失去踪迹。沿线驻军请示，是继续搜山，还是撤回车站？','scan沿线追查|hold回守车站|rest整补追兵']
-   return ['宣化店捷报','中原','豫南、皖北和苏北各站均已复电。宣化店报称全歼，送到南京的缴获清册却只列了几箱旧枪。战果公报等您签发。','audit核对歼敌数|scan沿线追查|keep照原报存档']
+   const enemy=(wire.enemyLeader||roster[north][1])+'所部（'+wire.enemy+'）'
+   return ['宣化店捷报','中原','豫南、皖北和苏北各站均已复电。宣化店报称全歼'+enemy+'，送到南京的缴获清册却只列了几箱旧枪。战果公报等您签发。','audit核对歼敌数|scan沿线追查|keep照原报存档']
  }
  return {begin,advance,withdrawing,followup,posts:involved}
 })(typeof module!='undefined'?require('./world'):World)

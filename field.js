@@ -147,7 +147,7 @@ const Field=((W)=>{
        const hit=loss(u,Math.ceil(u.n*(stopped ? .09 : .035)))
        if(post){
          const own=loss(post,Math.ceil(post.n*(held ? .012 : .026)))
-         intel.file(post,c,'intercept',own,hit)
+         intel.file(post,c,'intercept',own,hit,undefined,stopped)
        }
        if(scan||post){
          u.seen=Math.max(u.seen,s.t+2)

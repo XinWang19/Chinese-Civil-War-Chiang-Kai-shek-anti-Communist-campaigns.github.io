@@ -128,8 +128,14 @@ function cityStatus(v,c){
  ${v.levied?.[c.id]?'<small>地方强征累计 '+num(v.levied[c.id])+' / '+num(LateWar.quota(c))+'</small>':''}
  </div>`
 }
-// 旧档沿用原战果，只在展示时同步主官去向和地点注释。
-function reportLine(line,fallen){
+// 旧档沿用原战果。捷报按同一地点和番号对照当周来电。
+function reportLine(line,fallen,a){
+ const victory=line.match(/^(.+?)方面报称全歼([^。，]+)([。，].*)$/)
+ if(victory){
+   const [,place,enemy,rest]=victory
+   const wire=a.dispatches?.find(r=>r.kind==='annihilation'&&r.place===place&&r.enemy===enemy)
+   if(wire)return place+'方面报称全歼'+D.enemyLabel(wire,a.t)+rest
+ }
  if(line.endsWith('逃跑。')&&fallen.some(d=>d.fate==='投降'&&line.endsWith('失去建制，主官'+d.leader+'逃跑。')))
    return line.replace(/逃跑。$/,'投降。')
  return line.replace(/进攻([\u4e00-\u9fff]+)失败（(?:黑龙江|朝鲜边境)[^）]*）/g,
@@ -276,10 +282,10 @@ function recap(a){
  if(a.bulletins?.length)return '专报 · '+headlines(a).join('　')
  if(a.renames?.length)return '番号变更 · '+a.renames.map(x=>x.leader+'部改称'+x.to).join('　')
  const claimed=a.dispatches?.find(r=>r.kind==='annihilation'&&r.checked==null)
- if(claimed)return prefix+claimed.place+'报称全歼'+claimed.enemy
+ if(claimed)return prefix+claimed.place+'报称全歼'+D.enemyLabel(claimed,a.t)
  if(a.notices.length)return prefix+a.notices.join('　')
  if(stats.pending)return prefix+'报歼敌 '+stats.hit+' 千，损失 '+stats.loss+' 千'
- return reportLine(a.lines[0]||a.title,R.fallen(a))
+ return reportLine(a.lines[0]||a.title,R.fallen(a),a)
 }
 const attachment=a=>a?.note?`<div class="attachment"><b>${a.note.office}附笺</b>${a.note.body}</div>`:''
 function warningCard(w,detail=false){
@@ -663,8 +669,12 @@ function forceSection(a){
  </div></details>`
  return {inline,roll}
 }
-function telegram(r,forces){
+function telegram(r,forces,a,index){
  const u=r.who==null?null:filedOfficer(r),known=s.end||r.checked!=null
+ const claim=R.claim(r,a,index)
+ const enemy=r.kind==='annihilation'?D.enemyLabel(r,a.t):''
+ const action=claim&&r.kind==='defend'?'守住阵地':telegramKinds[r.kind]
+ const remark=claim?(enemy?'。':'，')+'<span class="claim">'+claim+'</span>':''
  const scatter=r.disorder==='失散'
  const outcome=scatter?(r.loss?'阵地尚在，大批官兵失散':'勉强守住，残部无力还击'):r.disorder==='溃退'?'失守，余部溃退':r.disorder
  const body=`<div class="figures"><span>报称歼敌 <b>${people(r.hit)}</b></span><span>${r.destroyed?'清点损失':scatter?'报称失散':'自报损失'} <b>${people(r.loss)}</b></span></div>`
@@ -672,17 +682,18 @@ function telegram(r,forces){
  if(known){
  const over=r.hit-r.actual.hit,short=r.actual.loss-r.loss
  const reason=[over?'虚报战果 '+people(over):'',short?'瞒报损失 '+people(short):''].filter(Boolean)
- status=reason.length?'失实':'相符'
+ status=reason.length?'失实':claim?'数字相符':'相符'
  flag=reason.length?'false':'true'
  const when=r.checked==null?'战后核定':'第 '+(r.checked+1)+' 周核定'
- foot=`<div class="finding">${when} · ${reason.join('，')||'与原电一致'}${r.actual.outcome?'。'+r.actual.outcome:''}</div>`
+ const note=claim&&r.kind==='annihilation'?'。击毙敌军主官一说未获证实。':''
+ foot=`<div class="finding">${when} · ${reason.join('，')||(claim?'伤亡数字与原电一致':'与原电一致')}${r.actual.outcome?'。'+r.actual.outcome:''}${note}</div>`
  if(reason.length)foot+=`<div class="figures"><span>实际歼敌 <b>${people(r.actual.hit)}</b></span><span>实际损失 <b>${people(r.actual.loss)}</b></span></div>`
  }else{
  foot=`<div class="request">${u?btn('audit','拟令核查'+(s.units[r.who].leader===u.leader?u.leader:'该部'),r.who):''}${btn('auditZone','核查'+r.z+'全区',r.z)}</div>`
  }
  return `<article class="telegram ${flag}">
  <div class="sender">${u?portrait(u)+`<div><b>${u.leader}</b> · ${D.sender(r)}<small>发报时控制度 ${r.ctrl}%　${R.confidence(r.ctrl)}</small></div>`:'地方守备队'}<span>${status}</span></div>
- <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':telegramKinds[r.kind]}${r.enemy||''}</p>${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
+ <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':action}${enemy}${remark}</p>${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
 }
 function findings(a){
  const v=a.review
@@ -777,9 +788,9 @@ function report(a){
  ${attachment(a)}
  ${a.renames?.length?`<div class="intel-note">番号变更 · ${G.date(a.t+1)} 起${a.renames.map(x=>`<p>${x.red?'侦获':'军令'}　${x.leader}部<br>${x.from} → ${x.to}</p>`).join('')}</div>`:''}
  ${a.notices.filter(l=>!covered.has(l)).map(l=>'<p class="notice">'+l+'</p>').join('')}
- ${a.lines.map(l=>'<p>'+reportLine(l,fallen)+'</p>').join('')}
+ ${a.lines.map(l=>'<p>'+reportLine(l,fallen,a)+'</p>').join('')}
  ${worksReport(a)}
- ${dispatches.length?'<div class="rule">前线来电</div>'+numbers+pending+dispatches.map(r=>telegram(r,forces)).join(''):''}
+ ${dispatches.length?'<div class="rule">前线来电</div>'+numbers+pending+dispatches.map((r,i)=>telegram(r,forces,a,i)).join(''):''}
  ${btn('close','阅毕','','gold')}`)
 }
 function milestones(){
@@ -925,7 +936,7 @@ function help(){
  <p>周末驻城所有相邻陆路均被敌军控制，或城破无路可退，国军就会全军覆没。解放军可能重创后分散潜伏或转移，前线仍报全歼，核查可辨真伪。潜伏中的部队不重复判围。</p>
  <p>国军部队覆没时，军务局通报主官被击毙、被俘、投降或逃跑。主官投降时，所部已失去建制，兵员计入损失。重建时只有逃出的主官可以归队，其余由副职接任。打开历周战报中的「覆没部队主官去向」可逐条回看。</p>
  <p>若国军缺员严重，补训处可调拨补充兵或重建番号。全局最多三批，通常间隔十二周，投共或整建制调离的部队不能重建。若失去最后一支机动部队，有条件时仍可紧急动员一次。</p>
- <h4>前线来电与核查</h4><p>控制度越低，主官越可能夸大战果、少报损失。待核评语仅依据发报时的控制度。账面兵力按上报数字统计，作战按实有人数结算。</p>
+ <h4>前线来电与核查</h4><p>控制度越低，主官越可能夸大战果、少报损失。全歼捷报列出敌军主官和当周番号。来电中的击毙传闻、死伤评语未经证实，核定的伤亡数字另列。账面兵力按上报数字统计，作战按实有人数结算。</p>
  <p>战报里的「军团现状」按周末列出各部驻地、兵力、士气、装备与控制度。旧报可展开「对照现状」，查看该部现在的去向。战后解密时，原账面和实有兵力并列。</p>
  <p>国军整建制覆没时，总部会按番号清点该部本周全部损失。覆没通报列出合计，已包含在周报总数中。核查后可见实数。</p>
  <p>点开周报拟令，或手书「核查华北战报」「核实傅作义的损失」。签发后占用一周并消耗 4 军需，核清该战区或该将领的所有待核来电，校正名册。核查不打断前线部署。战后所有电文解密。</p>
