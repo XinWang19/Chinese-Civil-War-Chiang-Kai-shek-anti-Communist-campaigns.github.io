@@ -51,6 +51,20 @@ function restore(s){
  }
  return s
 }
+// 去留批复随三大战役最后一周的周报存档。回到该周以前，批复随原报一同撤去。
+const retirementDue=s=>!s.end&&s.t===F.afterCampaigns&&s.log[0]?.t===s.t-1&&s.log[0].steppedDown==null
+function decideRetirement(s,stepDown){
+ if(!retirementDue(s)||typeof stepDown!=='boolean')return false
+ const a=s.log[0]
+ a.steppedDown=stepDown
+ if(stepDown)(a.bulletins??=[]).push({id:'stepDown',office:'侍从室',title:'蒋总裁宣布下野',urgent:false,
+   body:'引退文告已发，由李宗仁代行总统职权。各战区呈送的军情和作战计划，仍照原有渠道送请蒋总裁裁决。'})
+ return true
+}
+function address(s,text='委员长'){
+ const retired=s.t>=F.afterCampaigns&&s.log.find(a=>a.t===F.afterCampaigns-1)?.steppedDown
+ return retired?text.replace(/委员长|蒋介石/g,'蒋总裁'):text
+}
 function random(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
 const live=(s,red=false)=>s.units.filter(u=>u.n>0&&u.red===red)
 const region=u=>C[u.loc].zone
@@ -293,7 +307,7 @@ function briefing(s){
    if(o.act==='pull')o.desc='向后方转进，本周倒戈风险降低 45%'
  }
  if(!choices.some(o=>cost(o)<=s.stock))choices[2]=strategy('save',z)
- return {title,z,body,choices,campaign:!!campaign}
+ return {title,z,body:address(s,body),choices,campaign:!!campaign}
 }
 const cost=o=>actions[o.act][2]
 const micro=o=>o.uid!=null
@@ -428,7 +442,7 @@ function step(s,o,force=false){
  const trapped=new Map()
  const intel=R.weekly(s)
  const log=m=>lines.push(m)
- if(visit)log('委员长亲赴'+C[visit.loc].name+'督战，召见'+visit.name+'主官'+visit.leader+'。各部仍按原部署行动。')
+ if(visit)log(address(s)+'亲赴'+C[visit.loc].name+'督战，召见'+visit.name+'主官'+visit.leader+'。各部仍按原部署行动。')
  if(supervised(officer)&&!executing)log('督战生效，'+officer.leader+'本次手令按控制度 '+microControl(officer)+'% 判定，原控制度 '+officer.ctrl+'%。')
  const works=Infra.weekly(s)
  const unlocked=northLost(s)
@@ -1155,7 +1169,7 @@ function step(s,o,force=false){
  summary.undo=undo()
  return summary
 }
-return {start,restore,archive,forceReport,islandGuard,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
+return {start,restore,retirementDue,decideRetirement,address,archive,forceReport,islandGuard,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Game
 

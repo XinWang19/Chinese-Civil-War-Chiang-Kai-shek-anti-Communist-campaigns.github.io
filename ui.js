@@ -78,6 +78,7 @@ let s=read('auto')||G.start(),tab=0,selected=G.live(s)[0]?.i,city=s.units[select
 // 回看只切换地图与页首的数据源。军令、存档和核查始终针对当前进度。
 let replay=null,scorchDraft=null
 const view=()=>replay?.frame??s
+const address=text=>G.address(s,text)
 // 台北的旗号是收容登记点，独立于大陆作战序列。切换周次时和地图一同更新。
 let mapGuard=null
 const map=makeMap($('#map'),view,selectCity,()=>mapGuard)
@@ -176,6 +177,7 @@ function cityStatus(v,c){
 }
 // 旧档沿用原战果。捷报按同一地点和番号对照当周来电。
 function reportLine(line,fallen,a){
+ line=address(line)
  const victory=line.match(/^(.+?)方面报称全歼([^。，]+)([。，].*)$/)
  if(victory){
    const [,place,enemy,rest]=victory
@@ -232,8 +234,8 @@ function inspector(){
  el.insertAdjacentHTML('beforeend',btn('dismiss',icon('close',13),'','dismiss'))
  el.onclick=e=>{if(!e.target.closest('button'))unitDialog(u,c,us)}
 }
-function openDialog(title,html){
- modal.innerHTML=`<div class="dialogHead"><h2>${title}</h2>${btn('close',icon('close',20))}</div><div class="dialogBody">${html}</div>`
+function openDialog(title,html,required=false){
+ modal.innerHTML=`<div class="dialogHead"><h2>${title}</h2>${required?'':btn('close',icon('close',20))}</div><div class="dialogBody">${html}</div>`
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
@@ -302,7 +304,7 @@ const weekLabel=t=>s.end&&t===s.t?'撤离前态势':'第 '+(t+1)+' 周'
 const forceTotal=a=>num(a.reduce((sum,u)=>sum+R.strength(u),0))
 function headline(){
  const v=view(),a=G.live(v),date=G.date(v.t).split('.')
- $('#time').innerHTML=`<b>${date[0]} <small>年</small> ${date[1]} <small>月</small> ${date[2]} <small>日</small></b><small>${weekLabel(v.t)}　·　${v===s?'蒋介石':'战局回看'}</small>`
+ $('#time').innerHTML=`<b>${date[0]} <small>年</small> ${date[1]} <small>月</small> ${date[2]} <small>日</small></b><small>${weekLabel(v.t)}　·　${v===s?address('蒋介石'):'战局回看'}</small>`
  $('#resources').innerHTML=[['city','控制城市',G.count(v),' / '+C.length],['group',v.estimated?'图上估算':'账面兵力',forceTotal(a),''],['gear','平均士气',v.estimated?'—':Math.round(a.reduce((sum,u)=>sum+u.mor,0)/(a.length||1)),''],['box','军需',v.stock,'']].map(([ic,t,val,unit])=>`<div>${icon(ic,23)}<div><small>${t}</small><b>${val}<small>${unit}</small></b></div></div>`).join('')
 }
 function top(){
@@ -399,7 +401,7 @@ function brief(){
  <div id="write"><textarea placeholder="如「固守华北」" aria-label="亲拟手令" aria-describedby="feedback"></textarea>${btn('parse',icon('pen',17)+'呈阅')}</div>
  <small id="feedback" aria-live="polite"></small></div>
  <footer>
- <div class="decisionBar"><label><input id="autoJudge" type="checkbox" ${autoJudge?'checked':''}>委员长全自动判断</label>
+ <div class="decisionBar"><label><input id="autoJudge" type="checkbox" ${autoJudge?'checked':''}>${address()}全自动判断</label>
  <small id="decisionStatus" aria-live="polite"></small></div>
  ${btn('commit',icon('sign',20)+'签发军令<span>推进一周 '+icon('right',14)+'</span>','','gold',true)}</footer>`
  $('#autoJudge').onchange=setAutoJudge
@@ -793,7 +795,7 @@ function crossingTelegram(d){
  const officer=filedOfficer(d)
  return `<article class="telegram crossing">
  <div class="sender">${portrait(officer)}<div><b>${crossingTitle(d)}</b><small>${d.name} · ${officer.leader}部</small></div><span>急电</span></div>
- <p>委员长，我军在<em>${d.place}</em>与${officer.leader}部交火，证实该部已入关。${d.early?'敌军接连急进，前线各部请示能否先保退路，以免遭到分割围歼。':''}</p></article>`
+ <p>${address()}，我军在<em>${d.place}</em>与${officer.leader}部交火，证实该部已入关。${d.early?'敌军接连急进，前线各部请示能否先保退路，以免遭到分割围歼。':''}</p></article>`
 }
 // 覆没通报只合计该部当周的来电。查阅旧电或重建后仍按当周署名和核查进度显示。
 function rollCall(a,d){
@@ -954,7 +956,7 @@ function finish(){
  const last=G.live(s)
  const strength=last.length||!s.finalEvac?`<p>撤离前国军账面 ${forceTotal(last)}，实有 ${num(last.reduce((n,u)=>n+u.n,0))}。各周战报可查双方军团实数。</p>`:''
  const debrief=reports.length?`<div class="intel-note">战后复盘 · ${reports.length} 封来电中有 ${errors.length} 封失实${strength}<p>原报合计虚报战果 ${people(over)}，瞒报损失 ${people(short)}。</p>${pockets}${relief}${btn('tab','查阅解密战报 '+icon('right',15),2)}</div>`:''
- panel.innerHTML=`<div class="scene" style="background-position:center bottom"><div>终章　${G.date(s.t)}</div><h1>战败逃台</h1></div><div class="list"><h2>大陆指挥结束</h2><p>您以蒋介石的身份指挥了 ${s.t} 周。专机已降落台北。${s.finalCities?'撤离前最后一份周报里，还有 '+s.finalCities+' 座大陆据点在手。地图保留了当时的战线。':'大陆据点已全部陷落。'}</p>
+ panel.innerHTML=`<div class="scene" style="background-position:center bottom"><div>终章　${G.date(s.t)}</div><h1>战败逃台</h1></div><div class="list"><h2>大陆指挥结束</h2><p>${s.log.some(a=>a.steppedDown)?'蒋总裁，您共指挥了':'您以蒋介石的身份指挥了'} ${s.t} 周。专机已降落台北。${s.finalCities?'撤离前最后一份周报里，还有 '+s.finalCities+' 座大陆据点在手。地图保留了当时的战线。':'大陆据点已全部陷落。'}</p>
  <section id="strengthTrend" aria-labelledby="strengthTitle"></section>
  ${btn('milestones',icon('book',16)+'史实日期对照 '+icon('right',14),'','bookLink')}
  ${newsButton()}
@@ -966,12 +968,23 @@ function finish(){
  <p>越级手令遭拒 ${s.log.filter(a=>a.refusal).length} 次，强令引发投共 ${s.flips-changes.length} 次。${changes.length?'另有 '+(changes.length-peace)+' 部自发投共、'+peace+' 部接受和平改编。':''}</p>${corpsButton()}<p>大陆累计守城 ${s.holds} 城周</p>${chartButton()}${debrief}${btn('report','最后一周战报',0,'row')}${btn('restart','重新推演','','gold')}</div>`
  strengthChart($('#strengthTrend'))
 }
-function render(){
+function askRetirement(showReport){
+ const note={office:'侍从室密呈',title:'引退文告呈核',urgent:true,
+   body:'委员长，辽沈、淮海、平津三大战役已告一段落。各界促和电报纷至。有人请您暂行引退，由李宗仁代行总统职权。文告已拟妥，是否发出，敬候钧裁。'}
+ const resume=showReport||(!autoJudge&&priorityReport(s.log[0]))?1:0
+ openDialog('是否下野？',`${bulletin(note,s.t)}
+   <p>下野后改称「蒋总裁」。无论去留，仍由您签发军令，本次选择不消耗回合。</p>
+   <div class="twins">${btn('remain','不下野',resume)}${btn('stepDown','宣布下野',resume,'gold')}</div>`,true)
+}
+function render(showReport=false){
  closeReplay()
  mapGuard=G.islandGuard(s,s.t)
  top();inspector();map.refresh()
  if(!tab){if(s.end)finish();else brief()}else if(tab===1)roster();else history()
  panel.scrollTop=0
+ // 去留由玩家亲自裁决。同周的要报等答复后再打开，避免两个弹窗互相覆盖。
+ if(G.retirementDue(s))askRetirement(showReport)
+ else if(showReport)report(s.log[0])
 }
 function showMenu(){
  const slots=[1,2,3].map(k=>{
@@ -992,8 +1005,8 @@ function showMenu(){
  openDialog('系统菜单',`<p>每周自动保存。本浏览器另有三个手动存档位。</p>${slots}${incoming}${switchBack}<p>手令判定　${online?'OpenRouter 在线 · 仅提交拟写内容':'本地中文规则'}</p>${btn('restart','重新开局','','row')}`)
 }
 function help(){
- openDialog('委员长手册',`<h3>一周一令</h3><p>1946 年 6 月 29 日，中原急电送到案头。你扮演蒋介石，每周签发一道军令。各战区争用同一批兵员和军需，何处进攻、何处固守，由你决定。</p>
- <p>勾选「委员长全自动判断」，每周会从三项部署中预选一项，点击「签发军令」才推进一周。你仍可改选或亲拟手令，下周恢复预选。要报会在军情下方标出，点击即可查阅。取消勾选后恢复手动决策。</p>
+ openDialog(address()+'手册',`<h3>一周一令</h3><p>1946 年 6 月 29 日，中原急电送到案头。你扮演${address('蒋介石')}，每周签发一道军令。各战区争用同一批兵员和军需，何处进攻、何处固守，由你决定。</p>
+ <p>勾选「${address()}全自动判断」，每周会从三项部署中预选一项，点击「签发军令」才推进一周。你仍可改选或亲拟手令，下周恢复预选。要报会在军情下方标出，点击即可查阅。取消勾选后恢复手动决策。</p>
  <h4>战略与手令</h4><p>进攻、固守、收缩、整训、清查会在战区持续四周。跨区增援会从附近战区抽调部队，逐周沿己方交通线行军，最多四周，同区新方针会覆盖旧方针。将领自行调兵。其余命令即时执行。军需按控制城市每周恢复，低于 10 会影响士气和装备。</p>
  <p>可手书「华北固守」「整补东北各军」「安抚西南将领」「筹集军需」「维持部署」。每次拟一道军令，限 160 字。参谋部无法确认时不呈签。手令原文不存档。${online?'在线判定会将手令发送至 OpenRouter，须经本地和在线双方确认。':'当前使用本地中文规则。'}</p>
  <p>亲拟「东北撤军」时，各部沿己方交通线逐站撤向关内，直至撤毕或另发战区部署令。点名主官撤退时，本周只调动该部一站。签发前可暂缓，签发后请留意平津来电。</p>
@@ -1041,7 +1054,8 @@ function clearDraft(){
 }
 function declineDraft(reason){
  $('textarea').setAttribute('aria-invalid','true')
- $('#feedback').textContent=!reason||reason===Orders.refusal?Orders.refusal:'委员长，您辛苦了。'+reason
+ const refusal=address(Orders.refusal)
+ $('#feedback').textContent=!reason||reason===refusal?refusal:address()+'，您辛苦了。'+reason
  panel.scrollTop=panel.scrollHeight
 }
 async function parse(){
@@ -1117,10 +1131,10 @@ function resolve(force){
  if(s.end){city=null;map.focus(W.byName.台北,1.3)}
  else if(selected!=null&&G.visible(s,s.units[selected]))city=s.units[selected].loc
  else selected=undefined
- map.select(city);render()
+ const showReport=!autoJudge&&(a.crossing||R.fallen(a).length||(!s.end&&(force||priorityReport(a))))
+ map.select(city);render(!!showReport)
  if(mobile&&s.end)panel.scrollIntoView({block:'start'})
  else if(atBottom)window.scrollTo(0,document.documentElement.scrollHeight)
- if(!autoJudge&&(a.crossing||R.fallen(a).length||(!s.end&&(force||priorityReport(a)))))report(a)
 }
 function appease(id){
  const alert=G.warning(s)
@@ -1215,6 +1229,12 @@ document.addEventListener('click',e=>{
  return
  }
  switch(a){
+ case 'stepDown':case 'remain':
+   if(G.decideRetirement(s,a==='stepDown')){
+     modal.close();modal.replaceChildren()
+     store('auto');render(k===1)
+   }
+   break
  case 'plus':map.zoom(1.3);break
  case 'minus':map.zoom(1/1.3);break
  case 'home':map.home();break
@@ -1306,7 +1326,8 @@ document.addEventListener('click',e=>{
  case 'force':resolve(true);break
  }
 })
-modal.addEventListener('click',e=>{if(e.target===modal)modal.close()})
+modal.addEventListener('cancel',e=>{if(G.retirementDue(s))e.preventDefault()})
+modal.addEventListener('click',e=>{if(e.target===modal&&!G.retirementDue(s))modal.close()})
 render()
 
 })()

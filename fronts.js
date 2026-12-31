@@ -1,6 +1,7 @@
 // 各阶段改变将领自主行动、攻防和地方守备压力。日历不直接改变任何城市的归属。
 const Fronts=((W)=>{
  const {cities:C,byName:N,dist}=W
+ const afterCampaigns=136
  const phases=[
    // 起始周、阶段、国军/解放军自主行动率、双方进攻系数、地方守备压力、态势
    // 兵员与装备已按战场实际补充，避免再通过阶段系数重复抬升进攻战力。
@@ -8,7 +9,7 @@ const Fronts=((W)=>{
    [35,'重点进攻',.054,.103,1.11,.57,.085,'陕北、山东优先得到补给，其他方向的攻势减弱。'],
    [52,'转入守势',.036,.157,.88,.46,.23,'中原与华北交通线受压，前沿守军容易被分割。'],
    [115,'三大战役',.022,.259,.72,.52,.59,'东北、徐蚌、平津相继告急。枢纽失守会动摇周边守军。'],
-   [136,'江防对峙',.018,.203,.71,.53,.67,'长江仍能掩护南岸。利用这段时间整补、调防或转运。'],
+   [afterCampaigns,'江防对峙',.018,.203,.71,.53,.67,'长江仍能掩护南岸。利用这段时间整补、调防或转运。'],
    [146,'江防危局',.014,.31,.60,.74,1.16,'渡江攻势展开。南京、武汉一旦失守，后方将接连告急。'],
    [160,'南线争夺',.011,.36,.52,.90,1.69,'南方枢纽与通往西南的道路成为争夺重点。留意补给线和友邻部队的位置。']
  ].map(([from,name,blue,red,attack,counter,pressure,hint])=>({from,name,blue,red,attack,counter,pressure,hint}))
@@ -136,7 +137,7 @@ const Fronts=((W)=>{
    [123,126,'淮海战役','枣庄 商丘 宿县 连云港',.89],
    [126,133,'淮海战役','徐州 淮北 蚌埠',.97],
    [127,131,'平津战役','张家口 唐山 保定',.85],
-   [131,136,'平津战役','天津 北平 沧州',.99],
+   [131,afterCampaigns,'平津战役','天津 北平 沧州',.99],
    [146,150,'太原战役','太原',.88],
    [146,153,'渡江战役','蚌埠 南京 上海 杭州',1.29],
    [148,156,'江汉方向','孝感 武汉 长沙 南昌',.77],
@@ -241,6 +242,6 @@ const Fronts=((W)=>{
    }
    return [title,z,body,line]
  }
- return {phases,phase,earlyDefense,garrisonBonus,expel,northSecured,northern,northAdvantage,northernOperations,jiangnan,initiative,effort,shield,deferWest,sichuanGoal,cut,links,supply,operations,priority,policies,support,event,note}
+ return {phases,phase,afterCampaigns,earlyDefense,garrisonBonus,expel,northSecured,northern,northAdvantage,northernOperations,jiangnan,initiative,effort,shield,deferWest,sichuanGoal,cut,links,supply,operations,priority,policies,support,event,note}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Fronts

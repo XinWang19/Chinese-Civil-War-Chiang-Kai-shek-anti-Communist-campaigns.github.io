@@ -5,7 +5,6 @@ const refusal='委员长，您辛苦了。参谋部没看明白这道手令，�
 const intents=Object.freeze({...G.intents,move:'点名一支部队调往指定城市',execute:'游戏内明确对一位国军主官下达军法处决令',
  supervise:'委员长亲自到一支国军部队督战，增强下周的手令控制度',
  sweep:'命令一支驻军在本地扫荡',conscript:'命令一支驻军在当地强征壮丁',scorch:'命令一个战区实行焦土撤退'})
-const reject=()=>({error:refusal})
 // “保存实力”等也会生成收缩选项，只有手令中明确的撤兵用语才代表主动撤军。
 const withdrawal=/往回缩一缩|往回收|往回拉|撤下来|退下来|后撤|南撤|撤离|撤退|撤出|撤回|撤往|撤到|撤至|撤入|撤兵|回撤|撤下|撤走|撤军|撤防|退[守往回兵出却至入]|收缩|转进|后移|放弃|退到|往回撤|往后撤|后退|撤$|缩短战线|撤向/
 // 行动必须有动词依据。仅提到兵力、台湾、情报或防线，不能代拟命令。
@@ -100,6 +99,7 @@ function identify(text,t,units){
  return {act:invalid?null:matches[0],zone,city,uid:people[0],premature,invalid,ambiguous,retreat,inward}
 }
 function parse(s,text,online){
+ const reject=()=>({error:G.address(s,refusal)})
  if(typeof text!=='string'||text.length>160)return reject()
  text=normalize(text)
  if(online!==undefined&&(typeof online!=='string'||!Object.hasOwn(intents,online)))return reject()
