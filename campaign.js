@@ -525,6 +525,18 @@ function step(s,o,force=false){
    log(u.name+'勉强守住'+c.name+'，'+(lost?'大批官兵失散，正就地收容。':'残部失去战斗力。'))
    return lost
  }
+ // 选定主动出击目标时与实际交战共用同一胜率。估算不消耗随机数，也不预演战果。
+ function assessment(u,c,def,bonus=1,ordered=false){
+   const mode=order(s,c.zone)
+   const defense=u.red?defenseAt(c,def):{value:def.reduce((n,v)=>n+power(v),0)}
+   const d=(c.major?4.8:3.1)+defense.value
+   const earlyNorth=!u.red&&!ordered&&s.t<37&&(c===N.延安||c===N.绥德)
+   const rush=H.rush(s,u)
+   const p=power(u)*bonus*(rush?H.assault(u):u.red?phase.counter:phase.attack)*(earlyNorth ? .26 : 1)
+   const fortified=(rush?1:F.shield(s,c))*(support(c.zone)==='hold'?1.5:1)*(F.cut(s,c)?.79:1)
+   const odds=clamp(p/(p+d*(u.red?fortified*fortification(def,mode).defense:1)),.04,.91)
+   return {odds,defense,rush,mode}
+ }
  function attack(u,id,bonus=1,ordered=false){
  const c=C[id],origin=C[u.loc]
  if(!u.red&&fortress(c)){
@@ -541,20 +553,13 @@ function step(s,o,force=false){
    log(u.name+'无力向'+c.name+'展开攻势，前队溃退，余部留在'+origin.name+'。')
    return
  }
- const def=live(s,!u.red).filter(v=>v.loc===id&&!scattered(s,v)),mode=order(s,c.zone)
+ const def=live(s,!u.red).filter(v=>v.loc===id&&!scattered(s,v))
  // 有野战部队争夺、炮火支援或城内突袭时，交通和仓储设施承受更重破坏。
  const mass=def.reduce((n,v)=>n+v.n,u.n)
  works.battle(id,(def.length?(mass>=100?11:7):3)+(origin===c?3:0)+(!u.red&&support(c.zone)==='push'?4:0))
  if(u.red)confirmCrossing(u,c)
  else for(const v of def)confirmCrossing(v,c)
- const defense=u.red?defenseAt(c,def):{value:def.reduce((n,v)=>n+power(v),0)}
- const d=(c.major?4.8:3.1)+defense.value
- const earlyNorth=!u.red&&!ordered&&s.t<37&&(c===N.延安||c===N.绥德)
- // 只有提前入关的两部跳过历史攻城日期限制。兵力、士气、装备、守城部署照常计入胜率。
- const rush=H.rush(s,u)
- const p=power(u)*bonus*(rush?H.assault(u):u.red?phase.counter:phase.attack)*(earlyNorth ? .26 : 1)
- const fortified=(rush?1:F.shield(s,c))*(support(c.zone)==='hold'?1.5:1)*(F.cut(s,c)?.79:1)
- const odds=clamp(p/(p+d*(u.red?fortified*fortification(def,mode).defense:1)),.04,.91)
+ const {odds,defense,rush,mode}=assessment(u,c,def,bonus,ordered)
  if(u.red)u.seen=s.t+2
  const win=random(s)<odds&&u.n>1
  const beforeDefense=def.map(v=>v.n)
@@ -809,6 +814,27 @@ function step(s,o,force=false){
    const exposed=candidates.filter(c=>F.shield(s,c)===1&&(!local||!live(s).some(u=>u.loc===c.id&&!W.police(u.i))))
    return choice(exposed.length?exposed:candidates)
  }
+ const advantage=F.northAdvantage(s)
+ const autumn=s.t>=166 // 1949 年 9 月 3 日开始的第一周
+ const pursuits=[]
+ // 优先打有驻军、退路少的据点。先在东北和华北争取局部歼灭，九月后扩及各战区。
+ function pursuitTarget(u,roads){
+   if((!advantage&&!autumn)||u.n<=1||u.regroupUntil>s.t)return
+   let best,score=-Infinity
+   for(const id of roads){
+     const c=C[id],north=advantage&&F.northern(c)
+     if(s.red[id]||(!north&&!autumn)||B.withdrawing(s,c)||F.initiative(s,c)<1||F.effort(s,c)<1)continue
+     if(H.northeastArmy(u)&&outsidePass(u)&&H.inland(c)&&!H.onOffensive(s.t,u.i,s.earlyPass))continue
+     const def=live(s).filter(v=>v.loc===id)
+     if(!def.length)continue
+     const {odds}=assessment(u,c,def)
+     if(odds<(north?.55:.65))continue
+     const exitsLeft=exits(s,c,false).length
+     const value=odds+(exitsLeft<=1?.25:0)+(north?.4:0)
+     if(value>score){best=id;score=value}
+   }
+   return best
+ }
  for(const u of live(s,true)){
  if(u.defected===s.t)continue
  if(trapped.has(u.i))continue
@@ -852,7 +878,7 @@ function step(s,o,force=false){
  const fire=L.firePlan(ready,s.t)
  intel.defense(ready,ready.map(v=>v.n),c,'sweep',loss(u,fire.inflict(Math.ceil(u.n*.12))),fire.weights)
  log(c.name+'守军击退潜伏的'+D.fieldName(u)+'。');retreat(u,u.loc,ready[0])
- }else if(detected||H.rush(s,u)||(!(u.regroupUntil>s.t)&&random(s)<(scan?.08:s.t<35?.16:s.t<52?.22:.29)*Infra.covertRate(s,u.loc)*F.initiative(s,c)*F.effort(s,c)/F.shield(s,c)&&
+ }else if(detected||H.rush(s,u)||(!scan&&pursuitTarget(u,[u.loc])!=null)||(!(u.regroupUntil>s.t)&&random(s)<(scan?.08:s.t<35?.16:s.t<52?.22:.29)*Infra.covertRate(s,u.loc)*F.initiative(s,c)*F.effort(s,c)/F.shield(s,c)&&
    (!expel||!wouldPursue(c,live(s))||random(s)>=avoidPursuit))){
  attack(u,u.loc)
  // 敌后袭取孤城后留下地方守备，机动部队趁当周夜色转移，避免重复困在同一据点。
@@ -863,6 +889,12 @@ function step(s,o,force=false){
  }
  else if(!scan&&random(s)<.18*Infra.covertRate(s,u.loc)){s.stock-=2;log(c.zone+'补给线遇袭，军需 −2。')}
  continue
+ }
+ const target=pursuitTarget(u,roads)
+ if(target!=null){
+   attack(u,target)
+   pursuits.push({who:u.i,place:C[target].name,taken:s.red[target]})
+   continue
  }
  // 提前南下时不再等待常规出击抽签。每周至多走两站，遭遇守军只打一仗即停。
  if(H.rush(s,u)){
@@ -905,7 +937,7 @@ function step(s,o,force=false){
  if(u.n)u.n=Math.min(u.base*2,u.n+2)
  }
  // 只有与敌方相邻的据点会受压。战役可同时发生，但同一周不反复检定同一城。
- const tested=new Set()
+ const tested=new Set(),sieges={}
  function pressure(rate,drive){
  for(let k=rate;k>0;k--){
  if(random(s)>=k)continue
@@ -922,8 +954,11 @@ function step(s,o,force=false){
  const supply=F.cut(s,c)&&specialty!=='trust'?1.3:1
  const defense=defenseAt(c,def)
  const force=1+defense.value/10
- const risk=(.64+.48*threat(c)+(drive?.19:0))*supply*cover*resistance/(F.shield(s,c)*force)
+ // 连周遭围攻会削弱守备。一旦解围或攻势中断就清零，仍按每周实有兵力、工事判定。
+ const rounds=drive?.siege?s.log[0]?.sieges?.[c.id]||0:0
+ const risk=(.64+.48*threat(c)+(drive?.19:0))*supply*cover*resistance/(F.shield(s,c)*force)+rounds*.14
  if(random(s)>=Math.min(.96,risk)){
+ if(drive?.siege)sieges[c.id]=rounds+1
  for(const v of def)if(L.broken(v))intel.file(v,c,'defend',scatter(v,c),0,'失散')
  if(defense.cover?.length)coverReport(c,defense.cover)
  else if(drive)log(drive.title+' · '+c.name+'守军守住阵地。')
@@ -937,6 +972,7 @@ function step(s,o,force=false){
  }
  }
  for(const d of F.operations(s))pressure(d.rate,d)
+ for(const d of F.northernOperations(s,advantage))pressure(d.rate,d)
  pressure(phase.pressure)
  // 提前入关且平津实际失守后，其他战线才跟进。仍逐城检查接壤、守备与补给。
  if(s.earlyPass!=null&&(!awaitingCrossing||crossing)&&s.red[N.北平.id]&&s.red[N.天津.id]&&live(s,true).some(u=>H.rush(s,u)))
@@ -1016,6 +1052,8 @@ function step(s,o,force=false){
  if(ruling)summary.ruling=ruling
  if(alert)summary.alarm=alert.who
  if(crossing)summary.crossing=crossing
+ if(pursuits.length)summary.pursuits=pursuits
+ if(Object.keys(sieges).length)summary.sieges=sieges
  if(withdrew)summary.withdrawNE=true
  if(s.passPlan){
    const plan=s.passPlan

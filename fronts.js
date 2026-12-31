@@ -22,6 +22,38 @@ const Fronts=((W)=>{
  // 华北控制随城池易手变化。江南按地图节点划分，避免把苏北和皖北也算进去。
  const north=C.filter(c=>c.zone==='华北')
  const northSecured=s=>!held(s,'北平')&&!held(s,'天津')&&north.filter(c=>s.red[c.id]).length>=Math.ceil(north.length*2/3)
+ const northern=c=>c.zone==='东北'||c.zone==='华北'
+ // 每周重新比较在册实兵。首年驱逐战不变，三大战役阶段也允许两战区合计的局部优势。
+ function northAdvantage(s){
+   if(expel(s.t))return false
+   let total=0,local=0
+   for(const u of s.units){
+     if(!u.n||u.scatterUntil>s.t||u.regroupUntil>s.t)continue
+     const n=u.red?u.n:-u.n
+     total+=n
+     if(northern(C[u.loc]))local+=n
+   }
+   return total>0||s.t>=115&&local>0
+ }
+ // 这些方向只打本区实际接壤的据点。山东在华东战区，需要单独沿胶济线推进。
+ const sectors=[
+   {title:'东北战场',from:115,goals:C.filter(c=>c.zone==='东北')},
+   {title:'平津外围',from:132,goals:north.filter(c=>c.prov==='河北'||['赤峰','通辽','海拉尔'].includes(c.name))},
+   {title:'山西战场',from:145,goals:north.filter(c=>c.prov==='山西')},
+   {title:'胶济线攻势',from:148,goals:C.filter(c=>c.prov==='山东')},
+   {title:'绥远方向',from:152,goals:[N.归绥,N.包头]}
+ ]
+ function northernOperations(s,advantage){
+   const active=[]
+   for(const sector of sectors){
+     if(s.t<sector.from)continue
+     const left=sector.goals.filter(c=>!s.red[c.id])
+     if(!left.length)continue
+     const rate=s.t>=152?3:s.t>=146?2:advantage?1:.55
+     active.push({...sector,goals:left,rate:Math.min(left.length,rate),siege:true})
+   }
+   return active
+ }
  const southBank=new Set(['南京','上海','苏州','无锡','芜湖'])
  const jiangnan=c=>southBank.has(c.name)||['浙江','江西','湖南'].includes(c.prov)
  // 只调整发动进攻的意愿，接战后的兵力和胜率按原规则结算。
@@ -42,7 +74,7 @@ const Fronts=((W)=>{
      if(show&&!s.log.some(a=>a.note?.id===id))return {id,office,body}
    }
  }
- const screens={石家庄:70,长春:120,沈阳:121,锦州:119,济南:115,徐州:123,北平:127,天津:127,南京:146,太原:146,西安:149,武汉:148,上海:150,广州:170,重庆:177,成都:180}
+ const screens={石家庄:70,长春:120,沈阳:121,锦州:119,济南:115,徐州:123,北平:133,天津:132,南京:146,太原:146,西安:149,武汉:148,上海:150,青岛:152,广州:170,重庆:177,成都:180}
  // 兵力尚未向要塞集中时以外围作战为主，守方仍有可能被截断退路。
  function effort(s,c){
    if(c.prov==='海南'||c.prov==='西藏')return .04
@@ -103,6 +135,24 @@ const Fronts=((W)=>{
  }
  // 从接壤城市中选通往当前目标的前沿。目标已丢失可顺势推进到下一处。
  function priority(s,d,front){
+   if(d.siege){
+     // 优先切断守军最后一条补给线，再打驻军和已被多面包围的城镇。
+     const posts=new Set(),gates=new Set()
+     for(const u of s.units){
+       if(!u.n||u.red||!d.goals.includes(C[u.loc]))continue
+       posts.add(u.loc)
+       const roads=C[u.loc].links.filter(k=>!s.red[k])
+       if(roads.length===1)gates.add(roads[0])
+     }
+     let best,score=-Infinity
+     for(const c of front){
+       if(!d.goals.includes(c))continue
+       const exposed=c.links.filter(k=>s.red[k]).length/c.links.length
+       const value=(gates.has(c.id)?4:0)+(posts.has(c.id)?2:0)+exposed+(s.log[0]?.sieges?.[c.id]||0)-shield(s,c)
+       if(value>score){best=c;score=value}
+     }
+     return best
+   }
    for(const goal of d.goals){
      if(s.red[goal.id])continue
      let best,score=6
@@ -167,6 +217,6 @@ const Fronts=((W)=>{
    }
    return [title,z,body,line]
  }
- return {phases,phase,earlyDefense,garrisonBonus,expel,northSecured,jiangnan,initiative,effort,shield,cut,links,supply,operations,priority,policies,support,event,note}
+ return {phases,phase,earlyDefense,garrisonBonus,expel,northSecured,northern,northAdvantage,northernOperations,jiangnan,initiative,effort,shield,cut,links,supply,operations,priority,policies,support,event,note}
 })(typeof module!=='undefined'?require('./world'):World)
 if(typeof module!=='undefined')module.exports=Fronts

@@ -728,6 +728,21 @@ function rollCall(a,d){
    ${resumed?'<small>旧档按原规则于第 '+(resumed.t+1)+' 周由该主官复任。</small>':''}</div>
    <span>${d.fate}</span></div>`
 }
+function pursuitTelegram(a){
+ if(!a.pursuits?.length)return ''
+ // 同一城可先挡住一支追兵，随后又被另一部攻下。按当周已确认的城池变化合并报告。
+ const places=new Map()
+ for(const d of a.pursuits){
+   const held=places.get(d.place)||0
+   places.set(d.place,held+Number(!d.taken))
+ }
+ const lines=Array.from(places,([place,held])=>{
+   const lost=a.notices.includes('失守 · '+place)
+   if(!held)return place+'守军不敌追兵，阵地失守。'
+   return place+'守军击退'+(held>1?held+'次':'首轮')+'追击'+(lost?'，随后阵地失守。':'。')
+ })
+ return `<div class="intel-note pursuit"><b>前线急报 · 敌军追击</b><p>${lines.join('')}</p></div>`
+}
 function report(a){
  const result=a.ruling
  const totals=R.totals(a,s.end)
@@ -743,6 +758,7 @@ function report(a){
  <div class="weekLinks">${btn('viewWeek',icon('map',14)+'周初地图',a.t)}${btn('viewWeek','周末地图'+icon('right',14),a.t+1)}${G.canRewind(s,a.t)?btn('reportRewind',icon('rewind',14)+'回到本周初',a.t):''}</div>
  ${forces.roll}
  ${crossingTelegram(a.crossing)}
+ ${pursuitTelegram(a)}
  ${fallen.length?`<article class="telegram losses"><div class="rule">军务局 · 覆没通报</div>${fallen.map(d=>rollCall(a,d)).join('')}</article>`:''}
  ${result?`<article class="telegram false ruling"><div class="sender">${portrait(filedOfficer(result))}<div><b>${result.leader}</b> · ${result.name}<small>${result.place}　签发时成功率 ${result.chance}%</small></div><span>${result.ok?'已执行':'未遂'}</span></div>
  ${result.ok?`<div class="sender">${portrait({face:result.nextFace,leader:result.next})}<div><b>${result.next}</b> · 副职接任<small>虚构主官　初始控制度 82%</small></div></div>`:''}
