@@ -440,7 +440,14 @@ function step(s,o,force=false){
  const failed=forced&&random(s)*100<risk(officer)
  const refused=failed&&refusesOnFailure(officer)
  const guarding=!failed&&o.act==='guard'?officer:null
- const power=u=>Math.sqrt(L.combatants(u))*(u.eq+30)*(u.mor+30)/10000*(W.local(u.i) ? .55 : 1)
+ const power=L.power
+ // 点名警务小队坚守只能加强哨位，不给整座城市套用野战部队的工事加成。
+ function fortification(def,mode){
+   const direct=guarding&&def.includes(guarding)
+   if(direct&&!W.police(guarding.i))return {defense:2.8,pressure:.17}
+   if(mode==='hold')return {defense:1.85,pressure:.53}
+   return direct?{defense:1.2,pressure:.85}:{defense:1,pressure:1}
+ }
  // 驻城兵团与掩护交通线的邻军分开计算。每次接战前重查道路，不能穿过敌占城市支援。
  function defenseAt(c,def){
    const own=def.reduce((n,u)=>n+power(u),0)
@@ -473,8 +480,7 @@ function step(s,o,force=false){
  const earlyNorth=!u.red&&!ordered&&s.t<37&&(c===N.延安||c===N.绥德)
  const p=power(u)*bonus*(u.red?phase.counter:phase.attack)*(earlyNorth ? .26 : 1)
  const fortified=F.shield(s,c)*(support(c.zone)==='hold'?1.5:1)*(F.cut(s,c)?.79:1)
- const guard=def.includes(guarding)
- const odds=clamp(p/(p+d*(u.red?fortified*(guard?2.8:mode==='hold'?1.85:1):1)),.04,.91)
+ const odds=clamp(p/(p+d*(u.red?fortified*fortification(def,mode).defense:1)),.04,.91)
  if(u.red)u.seen=s.t+2
  const win=random(s)<odds&&u.n>1
  const beforeDefense=def.map(v=>v.n)
@@ -679,7 +685,8 @@ function step(s,o,force=false){
      const defended=pool.filter(c=>team.some(u=>u.loc===c.id)&&!wouldPursue(c,team))
      return choice(defended.length&&random(s)<.8 ? defended : pool)
    }
-   const exposed=candidates.filter(c=>F.shield(s,c)===1&&(!local||!live(s).some(u=>u.loc===c.id)))
+   // 只有临时警务队驻守的城市仍是薄弱目标，普通保安部队和正规军照常掩护。
+   const exposed=candidates.filter(c=>F.shield(s,c)===1&&(!local||!live(s).some(u=>u.loc===c.id&&!W.police(u.i))))
    return choice(exposed.length?exposed:candidates)
  }
  for(const u of live(s,true)){
@@ -698,13 +705,15 @@ function step(s,o,force=false){
  if(scan){u.seen=s.t+2;u.hide=clamp(u.hide-20)}
  if(!s.red[u.loc]){
  const defenders=live(s).filter(v=>v.loc===u.loc)
- if(visible(s,u)&&defenders.length){
+ const detected=visible(s,u)&&defenders.length>0
+ // 警务队单独发现敌军时须实际接战，不能自动令对方损兵一成二并撤退。
+ if(detected&&defenders.some(v=>!W.police(v.i))){
  works.battle(u.loc,9)
  confirmCrossing(u,c)
  intel.defense(defenders,defenders.map(v=>v.n),c,'sweep',loss(u,Math.ceil(u.n*.12)))
  log(c.name+'守军击退潜伏的'+D.fieldName(u)+'。');retreat(u,u.loc,defenders[0])
- }else if(!(u.regroupUntil>s.t)&&random(s)<(scan?.08:s.t<35?.16:s.t<52?.22:.29)*Infra.covertRate(s,u.loc)*F.initiative(s,c)*F.effort(s,c)/F.shield(s,c)&&
-   (!expel||!wouldPursue(c,live(s))||random(s)>=avoidPursuit)){
+ }else if(detected||(!(u.regroupUntil>s.t)&&random(s)<(scan?.08:s.t<35?.16:s.t<52?.22:.29)*Infra.covertRate(s,u.loc)*F.initiative(s,c)*F.effort(s,c)/F.shield(s,c)&&
+   (!expel||!wouldPursue(c,live(s))||random(s)>=avoidPursuit))){
  attack(u,u.loc)
  // 敌后袭取孤城后留下地方守备，机动部队趁当周夜色转移，避免重复困在同一据点。
  if(u.n&&surrounded(s,u)){
@@ -755,8 +764,7 @@ function step(s,o,force=false){
  if(!commitOffensive(c))continue
  const def=live(s).filter(u=>u.loc===c.id),specialty=support(c.zone),mode=order(s,c.zone)
  works.battle(c.id,(drive?10:4)+(def.length?4:0))
- const guard=def.includes(guarding)
- const resistance=guard?.17:mode==='hold'?.53:1
+ const resistance=fortification(def,mode).pressure
  const cover=({hold:.55,scan:.65,trust:.72,pull:1.1})[specialty]||1
  const supply=F.cut(s,c)&&specialty!=='trust'?1.3:1
  const defense=defenseAt(c,def)

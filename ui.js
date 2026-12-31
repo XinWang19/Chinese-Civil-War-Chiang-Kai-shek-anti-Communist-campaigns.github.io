@@ -207,7 +207,7 @@ function unitDialog(u,c,us=present(c)){
  ${u?.face!=null?'<small>副职接任 · '+u.leader+'为本局虚构主官</small>':''}
  ${u?.joined!=null?'<small>'+G.date(u.joined)+' 编入战斗序列</small>':''}
  ${guardRecord(u)}
- ${u&&W.local(u.i)?'<small>地方部队 · 平时留驻守城，战力较弱，城破时更易溃散。</small>':''}
+ ${u&&W.local(u.i)?`<small>地方部队 · ${W.police(u.i)?'特务队':'地方守备'}　同等兵力、士气和装备下，战力为正规军的 ${pct(LateWar.combatFactor(u.i)*100)}。${W.police(u.i)?'单独守城时，发现潜伏敌军仍须交战。':'平时留驻守城，城破时更易溃散。'}</small>`:''}
  ${u&&!u.red&&u.raw?'<small>新兵尚在补训，未受训壮丁接战时按三人抵一人计算。</small>':''}
  ${u&&!u.red&&!s.end?`<div class="intel-note">战报评估 · ${R.confidence(u.ctrl)}<small>控制度越低，越可能虚报战果、隐瞒损失。</small>
  ${inbox<0?'<small>暂无待核来电</small>':'<div class="twins">'+btn('report','查看待核来电',inbox)+btn('audit','拟令核查'+u.leader,u.i)+'</div>'}</div>`:''}
@@ -703,7 +703,7 @@ function report(a){
  <div class="sender">${portrait(filedOfficer(d))}<div><b>${d.leader}</b> · ${d.name}<small>${d.z} · ${d.place}　${d===a.arrival?'调入 '+num(d.n):'原账面 '+num(d.ledger)}</small></div>
  <span>${d===a.arrival?'报到':changeText(d)}</span></div>
  ${d===a.arrival?guardRecord(filedOfficer(d)):''}
- <p>${d!==a.arrival?'所部退出国军序列，转入解放军，未计入战斗伤亡。':W.local(d.who)?'编入地方守备序列。训练不足，装备简陋，城破时损失较重。':'已列入国军名册，下周起可调动。'}</p>${forces.inline(d.who,d.name)}</article>`).join('')}
+ <p>${d!==a.arrival?'所部退出国军序列，转入解放军，未计入战斗伤亡。':W.police(d.who)?'特务队临时编成，以警戒为主，缺少野战训练。防守要地宜另派驻军。':W.local(d.who)?'编入地方守备序列。训练不足，装备简陋，城破时损失较重。':'已列入国军名册，下周起可调动。'}</p>${forces.inline(d.who,d.name)}</article>`).join('')}
  ${levyReport(a.levies)}
  ${a.upkeep?'<small>军需已扣除前沿守备开支 '+a.upkeep+' 点。</small>':''}
  ${!a.dispatches?'<small>旧版留档　损失 '+num(a.loss||0)+'</small>':''}

@@ -131,6 +131,9 @@ const guards=[
  [177,['云南站游击队','沈醉','昆明',2,25,26,58],'大理 保山 曲靖','沈醉来电，云南站已收容各地散员。随队有电台和少数警卫，余员大多未受野战训练。']
 ].map(arrivalPlan)
 const local=i=>i>=firstLocal&&i<roster.length
+// 按原编制识别临时警务、特务武装。副职接任后仍沿用该部的训练水平。
+const policeUnits=new Set(guards.filter(p=>['厦门警备队','西南特区警务队','云南站游击队'].includes(roster[p.i][0])).map(p=>p.i))
+const police=i=>policeUnits.has(i)
 // 履历按原任主官核对。换将后的虚构副职不继承前任的历史职务。
 const profiles={
  程潜:{post:'湖南省政府主席',bio:'兼任长沙绥靖公署主任。本局将省内保安部队与陈明仁第一兵团分列。'},
@@ -149,7 +152,7 @@ const refuseOnFailure=new Set([
  '阎锡山','马步芳','白崇禧','胡宗南','薛岳','张灵甫',
  '黄百韬','黄维','杜聿明','邱清泉','李弥','孙元良','刘汝明','毛森','徐远举'
 ])
-return {cities,byName,roster,regions,zones,dist,atlas,refuseOnFailure,firstCorps,pla,corps,firstLocal,local,guards,guardProfile}
+return {cities,byName,roster,regions,zones,dist,atlas,refuseOnFailure,firstCorps,pla,corps,firstLocal,local,guards,guardProfile,police}
 })()
 if(typeof module!='undefined')module.exports=World
 

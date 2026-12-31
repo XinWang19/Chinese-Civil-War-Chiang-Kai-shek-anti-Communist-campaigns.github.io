@@ -66,6 +66,9 @@ const LateWar=((W,F)=>{
  function combatants(u){
    return u.n-Math.min(u.n,u.raw||0)*2/3
  }
+ // 兵力、士气、装备相同时的攻防战力。人数本身仍用于点验、撤运和战报。
+ const combatFactor=i=>W.police(i) ? .15 : W.local(i) ? .55 : 1
+ const power=u=>Math.sqrt(combatants(u))*(u.eq+30)*(u.mor+30)/10000*combatFactor(u.i)
  // 只对有过交涉、改编或起义背景的部队开放。日期对应周次，局势提前恶化可略早发生。
  const contacts={
    傅作义:[133,134,'地方代表频繁来往，守军询问能否保留原有建制。'],
@@ -111,6 +114,6 @@ const LateWar=((W,F)=>{
    return {who:u.i,leader:u.leader,name:u.name,place:c.name,z:c.zone,
      reason:warning.reason,peace:u.leader==='傅作义',handover:!shared,dest:shared?C[next].name:c.name}
  }
- return {mobilize,press,quota,combatants,warning,resolve}
+ return {mobilize,press,quota,combatants,combatFactor,power,warning,resolve}
 })(typeof module!=='undefined'?require('./world'):World,typeof module!=='undefined'?require('./fronts'):Fronts)
 if(typeof module!=='undefined')module.exports=LateWar
