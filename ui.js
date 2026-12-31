@@ -78,7 +78,9 @@ let s=read('auto')||G.start(),tab=0,selected=G.live(s)[0]?.i,city=s.units[select
 // 回看只切换地图与页首的数据源。军令、存档和核查始终针对当前进度。
 let replay=null,scorchDraft=null
 const view=()=>replay?.frame??s
-const map=makeMap($('#map'),view,selectCity)
+// 台北的旗号是收容登记点，独立于大陆作战序列。切换周次时和地图一同更新。
+let mapGuard=null
+const map=makeMap($('#map'),view,selectCity,()=>mapGuard)
 map.select(city)
 const modal=$('#modal'),panel=$('#panel'),pop=$('#popup')
 async function checkMode(){
@@ -112,6 +114,38 @@ function guardRecord(u){
  const f=W.guardProfile(u)
  return f?`<div class="guardRecord"><b>${u.leader} · ${f.post}</b><small>${f.bio}</small></div>`:''
 }
+function islandCard(g,t,detail=false){
+ if(!g)return ''
+ const body=`<span class="islandSeal" aria-hidden="true">胡琏</span><span class="islandTitle">
+ <b>${g.name}</b><small>司令官 ${g.leader}　控制度 ${g.ctrl}%</small>
+ <small>${G.riskLabel(g)}</small></span><span class="islandMen">${num(g.n)}<small>台北登记</small></span>`
+ return detail?`<div class="islandCard">${body}</div>`:btn('islandBook',body+icon('right',13),t,'islandCard')
+}
+function islandBook(t){
+ const g=G.islandGuard(s,t)
+ if(!g)return
+ const at=t??s.t
+ const stage=s.end&&at===s.t?(t==null?' · 含最后抢运':' · 最后抢运前'):''
+ openDialog('台海守备 · 接收名册',`<small>${G.date(at)}${stage}</small>
+ ${islandCard(g,t,true)}
+ <p>撤台官兵在台北登记，由胡琏统一接收。各部正在清点人员、整补装备，不能调回大陆，不计入前线兵力。</p>
+ <h4>番号沿革</h4>${islandHistory(g)}
+ <h4>历批抵台 · 共 ${num(g.n)} 人</h4>
+ ${g.batches.slice().reverse().map(b=>`<div class="islandBatch"><time>${G.date(b.at)}</time><span>${b.source}</span><b>${num(b.n)}</b></div>`).join('')}
+ ${t!=null&&at?btn('report','查阅当周战报',s.t-at,'row'):''}`)
+}
+function islandHistory(g){
+ return `<section class="service"><div>${icon('shield',17)}<b>${g.leader}部</b><span>台海守备</span></div>
+ ${g.changes.map(e=>`<p><time>${G.date(e.from)}</time>${e.name}</p>`).join('')}</section>`
+}
+function islandWire(g,t){
+ if(!g)return ''
+ const batch=g.batches.at(-1),changed=g.changes.at(-1).from===t
+ const arrival=batch?.at===t?batch.source+'转来官兵 '+num(batch.n)+' 人，已点收。':''
+ if(!arrival&&!changed)return ''
+ const renamed=changed&&g.changes.length>1?'本部自即日起改称'+g.name+'。':''
+ return `<div class="intel-note">台北来电 · ${g.leader}<p>${renamed}${arrival}${renamed?'本部':g.name}现有 ${num(g.n)} 人，正在重组，暂不可调遣。</p></div>`
+}
 const bar=(label,value,type='')=>`<div class="bar ${type}"><div>${label}<b>${value}</b></div><i style="--v:${value}%"></i></div>`
 const controlText=u=>'控制度 '+u.ctrl+'%'+(G.supervised(u)?'　督战微操 '+G.microControl(u)+'%':'')
 const present=c=>s.units.filter(u=>u.loc===c.id&&G.visible(s,u))
@@ -143,6 +177,7 @@ function reportLine(line,fallen,a){
    (text,name)=>W.byName[name]?'进攻'+name+'失败（'+G.barrier(W.byName[name])+'）':text)
 }
 function selectCity(c,index){
+ const g=mapGuard?.loc===c.id?mapGuard:null
  if(view()!==s){
    pop.hidden=true
    map.select(c.id)
@@ -151,14 +186,15 @@ function selectCity(c,index){
      <small>${u.red?'解放军':'国军'} · ${v.estimated||u.red?'估计':'账面'} ${R.strengthLabel(u)}</small>
      ${v.estimated?'':`<small>士气 ${u.mor}　装备 ${u.eq}　${u.red?'隐蔽 '+u.hide:'控制度 '+u.ctrl+'%'}</small>`}</div></div>`).join('')
    openDialog(c.name+' · '+weekLabel(v.t),`<p>${G.date(v.t)}　${c.prov} · ${c.zone}　${v.red[c.id]?'解放军':'国军'}控制</p>
-   ${cityStatus(v,c)}<h4>当周已知驻军 · ${units.length} 支</h4>
+   ${cityStatus(v,c)}<h4>当周已知驻军 · ${units.length+Number(!!g)} 支</h4>
    ${v.estimated?'<small>旧档按国军来电估算，驻地及人数可能有出入。</small>':''}
-   ${entries||'<p>当时没有可查的驻军记录。</p>'}`)
+   ${islandCard(g,v.t)}${entries||(!g?'<p>当时没有可查的驻军记录。</p>':'')}`)
    return
  }
  // 城点、地名进入城情，只有军旗或名册才指定部队。
- city=c.id;selected=index
+ city=c.id;selected=g&&index===g.i?undefined:index
  map.select(city);inspector();pop.hidden=true
+ if(g&&index===g.i)islandBook(s.t)
 }
 function pickUnit(id,center=true){
  const u=s.units[id]
@@ -170,6 +206,7 @@ function inspector(){
  el.hidden=city==null
  if(el.hidden)return
  const us=present(c)
+ const g=mapGuard?.loc===city?mapGuard:null
  const flag=s.red[city]?'解放军':'国军'
  const unitSelected=u&&G.visible(s,u)
  el.classList.toggle('cityCard',!unitSelected)
@@ -178,7 +215,8 @@ function inspector(){
  <div class="stats"><div class="bar"><div>${u.red?'估计兵力':'账面兵力'}</div><strong>${R.strengthLabel(u)}</strong></div>${bar('士气',u.mor,'mor')}${bar('装备',u.eq,'eq')}${u.red?bar('隐蔽',u.hide):bar(G.supervised(u)?'督战':'控制',G.microControl(u))}</div>${btn('unitInfo',icon('right'),u.i,'more')}`:
  `<div class="cityTitle"><b>${c.name}</b>${c.prov} · ${c.zone}<span>${flag}控制</span>${riskTag(c)}</div>
  ${cityStatus(s,c)}
- <div class="garrison"><small>已知驻军 · ${us.length} 支</small>${btn('cityInfo','查看城市 '+icon('right',14),city,'more')}</div>
+ <div class="garrison"><small>已知驻军 · ${us.length+Number(!!g)} 支</small>${btn('cityInfo','查看城市 '+icon('right',14),city,'more')}</div>
+ ${islandCard(g,s.t)}
  ${us.map(v=>btn('inspect',`${v.name} · ${v.leader}<span>${R.strengthLabel(v,true)} ${icon('right',12)}</span>`,v.i,'stationed')).join('')}`
  el.insertAdjacentHTML('beforeend',btn('dismiss',icon('close',13),'','dismiss'))
  el.onclick=e=>{if(!e.target.closest('button'))unitDialog(u,c,us)}
@@ -201,12 +239,14 @@ function designationList(red){
 }
 function designationBook(red){
  const intro=red?(s.end?'战后档案已解密。':'只列当前已探明的部队。'):'亲拟手令可沿用旧番号或直接写主官姓名。'
- openDialog((red?'解放军':'国军')+'番号沿革',`<p>${intro}日期按游戏周计算。改编不改变驻地、兵力或原有损失。</p>${designationList(red).map(serviceRecord).join('')||'<p>暂无已知变更。</p>'}`)
+ const g=!red&&G.islandGuard(s)
+ openDialog((red?'解放军':'国军')+'番号沿革',`<p>${intro}日期按游戏周计算。改编不改变驻地、兵力或原有损失。</p>${g?.changes?.length>1?islandHistory(g):''}${designationList(red).map(serviceRecord).join('')}`)
 }
 function forceWarning(u){
  return G.refusesOnFailure(u)?'若强令失败，'+u.leader+'会拒绝执行手令，所部仍属国军。':'若强令失败，'+u.leader+'会率部投共。'
 }
 function unitDialog(u,c,us=present(c)){
+ const g=mapGuard?.loc===c.id?mapGuard:null
  const warning=G.warning(s)
  const warrant=u&&!u.red&&!s.end?G.executionOrder(u):null
  const blocked=warrant&&G.validate(s,warrant)
@@ -227,8 +267,9 @@ function unitDialog(u,c,us=present(c)){
  ${s.t-s.lastMicro<4?'<p>还需等待 '+(4-s.t+s.lastMicro)+' 周。</p>':`<div class="grid">${[c.id,...c.links].map(k=>btn('micro',(k===c.id?'坚守':s.red[k]?'进攻':'调往')+' · '+C[k].name+riskTag(C[k]),u.i+'-'+k)).join('')}</div>`}`:''
  openDialog(c.name+' · '+c.zone,`<p>${c.prov}　${s.red[c.id]?'解放军':'国军'}控制${G.fortress(c)?'<br><em>进攻风险极高。'+G.barrier(c)+'。</em>':''}</p>
  ${cityStatus(s,c)}
- <h4>已知驻军 · ${us.length} 支</h4>
- ${us.map(v=>btn('inspect',portrait(v)+`<div>${v.name}　${v.leader}<br><small>${v.red?'估计':'账面'} ${R.strengthLabel(v)}　士气 ${v.mor}　装备 ${v.eq}　${v.red?'隐蔽 '+v.hide:controlText(v)}</small></div>`,v.i,'row '+(u===v?'active':''))).join('')||'<p>未发现机动部队，仍可能有敌军潜伏。</p>'}
+ <h4>已知驻军 · ${us.length+Number(!!g)} 支</h4>
+ ${islandCard(g,s.t)}
+ ${us.map(v=>btn('inspect',portrait(v)+`<div>${v.name}　${v.leader}<br><small>${v.red?'估计':'账面'} ${R.strengthLabel(v)}　士气 ${v.mor}　装备 ${v.eq}　${v.red?'隐蔽 '+v.hide:controlText(v)}</small></div>`,v.i,'row '+(u===v?'active':''))).join('')||(!g?'<p>未发现机动部队，仍可能有敌军潜伏。</p>':'')}
  ${u&&D.history(u).length>1?'<h4>番号沿革</h4>'+serviceRecord(u):''}
  ${u&&warning?.who===u.i?warningCard(warning,true):''}
  ${u?.face!=null?'<small>副职接任 · '+u.leader+'为本局虚构主官</small>':''}
@@ -273,6 +314,8 @@ function recap(a){
  if(a.review)return '核查完毕 · '+a.review.count+' 封中有 '+a.review.discrepancies+' 封不实'
  if(a.refusal)return a.refusal+'拒绝执行手令'
  if(a.crossing)return crossingBrief(a.crossing)
+ const received=mapGuard?.batches.at(-1)
+ if(received?.at===a.t+1)return '台北来电 · 胡琏接收 '+num(received.n)+' 人，正在重组'
  if(a.arrival)return a.arrival.place+' · '+a.arrival.leader+'率'+a.arrival.name+'报到'
  const stats=R.totals(a)
  const prefix=stats.pending?stats.pending+' 封待核 · ':''
@@ -367,10 +410,14 @@ function roster(red=false){
  const alert=G.warning(s)
  const priority=u=>u.i===alert?.who?2:Number(atRisk(u))
  if(!red)a.sort((u,v)=>priority(v)-priority(u))
- const changed=designationList(red).length,shared=a.filter(D.shared)
- panel.innerHTML=`<div class="list"><div class="twins">${btn('roster','国军',0,red?'':'active')}${btn('roster','已探明解放军',1,red?'active':'')}</div><p>${s.end?'名册保留撤离前已知的驻地与账面兵力。':red?'敌军兵力为估计数。清查潜伏可发现隐蔽目标。':'账面兵力按各部呈报汇总，可能高于实有兵力。点击将领档案可核查战报或越级指挥。'}</p>
+ const g=red?null:G.islandGuard(s)
+ const changed=designationList(red).length+Number(g?.changes.length>1),shared=a.filter(D.shared)
+ const note=s.end?'大陆部队保留撤离前已知的驻地与账面兵力。'+(g&&s.finalEvac?'台海守备另计，已含最后抢运的 '+num(s.finalEvac)+' 人。':''):
+   red?'敌军兵力为估计数。清查潜伏可发现隐蔽目标。':'前线账面兵力可能高于实有兵力。点击将领档案可核查战报或越级指挥。'+(g?'胡琏部另册登记，可查历批抵台人数。':'')
+ panel.innerHTML=`<div class="list"><div class="twins">${btn('roster','国军',0,red?'':'active')}${btn('roster','已探明解放军',1,red?'active':'')}</div><p>${note}</p>
  ${changed?btn('designations',icon('book',16)+'番号沿革 <small>'+changed+' 部</small>'+icon('right',14),red?1:0,'bookLink'):''}
  ${red?'':guardButton()}
+ ${islandCard(g)}
  ${a.map(u=>{
  const group=shared.length>1&&D.shared(u)
  const band=group&&shared[0]===u?`<div class="rule">${u.name} · 合编</div>`:''
@@ -378,7 +425,7 @@ function roster(red=false){
  const post=W.guardProfile(u)?.post
  const warning=u.i===alert?.who?'<em>私下接洽 · 自行易帜风险 '+alert.risk+'%</em>':!red&&u.calmUntil>s.t?'<small>安抚中 · 余 '+(u.calmUntil-s.t)+' 周</small>':''
  return band+btn('find',portrait(u)+`<div><b>${title}${u.rebuilt?' · 重建':u.joined===s.t?' · 新到':''}</b>${post?'<small class="postName">'+post+'</small>':''}<small>${C[u.loc].name} · ${R.strengthLabel(u)}　士气 ${u.mor}　装备 ${u.eq}</small><small>${red?'隐蔽值 '+u.hide:controlText(u)+'　'+(G.microControl(u)<80?'强令':'')+G.riskLabel(u)}</small>${warning}${!red&&LateWar.broken(u)?'<em>濒临溃散 · 宜整训</em>':''}${!red&&atRisk(u)?'<em>'+exitText(C[u.loc])+'</em>':''}</div>`,u.i,group?'row grouped':'row')
- }).join('')||'<p>暂无已知部队。</p>'}
+ }).join('')||(g?'<p>大陆暂无在册部队。</p>':'<p>暂无已知部队。</p>')}
  ${!red?s.units.filter(u=>u.wiped!=null&&!u.red&&!u.n).map(u=>`<div class="posture"><div>${u.name}<small>第 ${u.wiped+1} 周覆没</small></div><em>${u.leader}${R.recordedFate(s,u)}</em></div>`).join(''):''}</div>`
 }
 function chart(values,t){
@@ -465,6 +512,7 @@ function showWeek(t){
    return toast('旧档缺少这周的战报')
  }
  replay.frame=v
+ mapGuard=G.islandGuard(s,t)
  const range=$('#mapWeek'),label=weekLabel(t)+' · '+G.date(t)
  range.value=t+1
  range.setAttribute('aria-valuetext',label)
@@ -592,10 +640,13 @@ function history(){
  replay={frame:s,read:G.archive(s),series:Timeline.series(s),camera:map.view(),layer}
  if(s.end)map.home()
  if(layer==='地形'){layer='战局';map.mode(layer);top()}
+ const islandNames=new Map(mapGuard?.changes.map(c=>[c.from,c.name]))
  const rows=s.log.map((a,i)=>{
  const totals=R.totals(a,s.end)
  const status=totals.pending?totals.pending+' 封待核':totals.discrepancies?totals.discrepancies+' 封失实':a.dispatches?.length?'已核实':''
- const tags=[...headlines(a),...lostOfficers(a)].map(title=>'<em>'+title+'</em>').join('')+(a.arrival?'<em>'+a.arrival.name+'报到</em>':'')+(a.defection?'<em>'+a.defection.leader+' · '+changeText(a.defection)+'</em>':'')+(a.levies?'<em>强征 '+num(a.levies.total)+'</em>':'')
+ const labels=[...headlines(a),...lostOfficers(a)]
+ if(islandNames.has(a.t+1))labels.push('胡琏部 · '+islandNames.get(a.t+1))
+ const tags=labels.map(title=>'<em>'+title+'</em>').join('')+(a.arrival?'<em>'+a.arrival.name+'报到</em>':'')+(a.defection?'<em>'+a.defection.leader+' · '+changeText(a.defection)+'</em>':'')+(a.levies?'<em>强征 '+num(a.levies.total)+'</em>':'')
  return btn('report',`<div><small>${G.date(a.t)}　${a.event||a.z}${a.refusal?' · <em>拒令</em>':''}${a.renames?.length?' · <em>改编</em>':''}${a.note?' · 附笺':''}</small>${a.title}${tags}<small>城池 ${delta(a.delta)}　军需 ${delta(a.supply)}</small></div><span class="fileStatus">${status}${icon('right',15)}</span>`,i,'row history')
  }).join('')
  panel.innerHTML=`<div class="list">${replayCard()}${newsButton()}${corpsButton()}${fateButton()}${levyButton()}${chartButton()}<h3>当前战区部署</h3>${W.regions.map(z=>`<div class="posture">${z}<span>${G.order(s,z)==='keep'?'自行处置':s.orders[z].withdrawNE?'撤向关内 · 至撤毕':G.actions[G.order(s,z)][0]+' · 剩余 '+(s.orders[z].until-s.t)+' 周'}</span></div>`).join('')}
@@ -664,11 +715,12 @@ function forceSection(a){
  const roll=`<details class="armyRoll">
  <summary>${icon('group',17)}<b>军团现状</b><span>国军 ${v.own.length} 支 · ${heading} ${total(v.own,v.exact?'actual':'ledger')}</span>${icon('down',16)}</summary>
  <div class="rollBody"><small>${G.date(v.t)} 周末　${note}</small>
- ${v.own.map(card).join('')||'<small>无在册国军。</small>'}
+ ${v.island?'<div class="rule">台海守备 · 另册统计</div>'+islandCard(v.island,v.t)+'<div class="rule">大陆部队</div>':''}
+ ${v.own.map(card).join('')||'<small>大陆无在册国军。</small>'}
  ${v.left.length?'<div class="rule">本周退出或失联</div>'+v.left.map(card).join(''):''}
  ${v.enemy.length?`<details class="enemyRoll"><summary>${v.exact?'解放军':'已探明解放军'} · ${v.enemy.length} 支${v.exact?' · 实有 '+total(v.enemy,'actual'):''}${icon('down',15)}</summary>${v.enemy.map(card).join('')}</details>`:''}
  </div></details>`
- return {inline,roll}
+ return {inline,roll,island:v.island}
 }
 function telegram(r,forces,a,index){
  const u=r.who==null?null:filedOfficer(r),known=s.end||r.checked!=null
@@ -769,6 +821,7 @@ function report(a){
  <div class="result">城池 ${delta(a.delta)}　军需 ${delta(a.supply)}${a.evac?'　累计转运 '+num(a.evac):''}</div>
  <div class="weekLinks">${btn('viewWeek',icon('map',14)+'周初地图',a.t)}${btn('viewWeek','周末地图'+icon('right',14),a.t+1)}${G.canRewind(s,a.t)?btn('reportRewind',icon('rewind',14)+'回到本周初',a.t):''}</div>
  ${forces.roll}
+ ${islandWire(forces.island,a.t+1)}
  ${crossingTelegram(a.crossing)}
  ${pursuitTelegram(a)}
  ${fallen.length?`<article class="telegram losses"><div class="rule">军务局 · 覆没通报</div>${fallen.map(d=>rollCall(a,d)).join('')}</article>`:''}
@@ -894,11 +947,14 @@ function finish(){
  ${lostOfficers(s.log[0]).length?btn('report','末周覆没 · '+lostOfficers(s.log[0]).join('、'),0,'row'):''}
  ${fateButton()}
  ${levyButton()}
- <h3>共撤往台湾 ${num(s.evac)} 人</h3><p>其中最后抢运 ${num(s.finalEvac)} 人。越级手令遭拒 ${s.log.filter(a=>a.refusal).length} 次，强令引发投共 ${s.flips-changes.length} 次。${changes.length?'另有 '+(changes.length-peace)+' 部自发投共、'+peace+' 部接受和平改编。':''}</p>${corpsButton()}<p>大陆累计守城 ${s.holds} 城周</p>${chartButton()}${debrief}${btn('report','最后一周战报',0,'row')}${btn('restart','重新推演','','gold')}</div>`
+ <h3>共撤往台湾 ${num(s.evac)} 人</h3>${islandCard(G.islandGuard(s))}
+ <p>此前转运 ${num(s.evac-s.finalEvac)} 人，最后抢运 ${num(s.finalEvac)} 人。${s.finalEvac?'地图保留最后抢运前的兵力。':''}</p>
+ <p>越级手令遭拒 ${s.log.filter(a=>a.refusal).length} 次，强令引发投共 ${s.flips-changes.length} 次。${changes.length?'另有 '+(changes.length-peace)+' 部自发投共、'+peace+' 部接受和平改编。':''}</p>${corpsButton()}<p>大陆累计守城 ${s.holds} 城周</p>${chartButton()}${debrief}${btn('report','最后一周战报',0,'row')}${btn('restart','重新推演','','gold')}</div>`
  strengthChart($('#strengthTrend'))
 }
 function render(){
  closeReplay()
+ mapGuard=G.islandGuard(s,s.t)
  top();inspector();map.refresh()
  if(!tab){if(s.end)finish();else brief()}else if(tab===1)roster();else history()
  panel.scrollTop=0
@@ -952,7 +1008,7 @@ function help(){
  ${G.northLost(s)?'<p>华北失守后，战略部署旁可勾选焦土政策。随军令签发后持续生效。前沿收缩或城破撤退时，每城首次执行增加 70 点破坏度，抢运至多 3 军需。缺员部队还可强征至多六千人。手令强征和地方抓丁均只扣高于 20 的士气，低于 20 不再扣，也不会自动恢复。</p>':''}
  ${s.pressLevel?'<h4>地方强征</h4><p>各县优先补充重损部队，驻地兵源不足时可向相邻友城征调。遭遇重创或溃散的当周最多补回原报损失的一半。未受训壮丁按三人抵一人计算，每周约有一半完成补训。城情可查已征人数，历周战报中的「地方强征簿」可查去向。地方保安部队平时留守驻地，城破时损失较重，覆没后不能重建。</p>':''}
  <p>放大地图后，黄色警示标记表示向该城进攻风险极高。前线将领自行作战或执行战区攻势时会避开这些目标。若亲自点名进攻，签发前仍可暂缓。</p>
- ${s.t>100||s.evac?'<h4>人员转运</h4><p>手书「转运赴台」可安排人员跨海调动。调出人员从前线兵力中扣除，历周战报记录累计转运人数。</p>':''}
+ ${s.t>100||s.evac?'<h4>人员转运</h4><p>手书「转运赴台」可将人员从前线调出，交胡琏统一接收。守备部队正在重组，不能调遣，不计入前线兵力。可从国军名册或台北军旗查阅历批抵台人数和番号沿革。</p>':''}
  <h4>越级指挥</h4><p>点击地图下方的将领档案，或手书「邱清泉进攻临沂」。控制度达 80 可直接指挥。低于 80 时，名册标明拒令或投共的风险。阎锡山、马步芳等将领若拒令，部队仍属国军。士气低落会增加强令失败的风险。</p>
  <p>每四周至多一次越级指挥。拒令照常消耗本周决策与军需，部队不执行手令，仍会参加正常防御。</p>
  <h4>亲自督战</h4><p>从将领档案点「亲自督战」，或手书「亲自督战李弥」。耗时一周，不扣军需。下周点军情栏的「下令」，对该主官的微操控制度提高 10 个百分点，最高 100%。达到 80% 即可直接指挥。</p>
@@ -1171,6 +1227,7 @@ document.addEventListener('click',e=>{
  case 'corpsBook':corpsBook();break
  case 'fateBook':fateBook();break
  case 'guardBook':guardBook();break
+ case 'islandBook':islandBook(id===''?undefined:k);break
  case 'levyBook':levyBook();break
  case 'newsBook':newsBook();break
  case 'find':pickUnit(k);if(innerWidth<790)$('#board').scrollIntoView();break

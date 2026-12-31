@@ -2,6 +2,13 @@
 const Designations=((W)=>{
  const first=Date.UTC(1946,5,29)
  const week=day=>Math.ceil((Date.parse(day+'T00:00:00Z')-first)/604800000)
+ // 撤台人员合记一部。大陆仍有第十二兵团时，胡琏部暂用编练机关的名称。
+ const training=week('1949-01-01'),twelfth=week('1949-05-13'),kinmen=week('1949-12-01')
+ function islandName(t,vacant){
+   if(t>=kinmen)return '金门防卫司令部'
+   if(t>=twelfth&&vacant)return '第十二兵团'
+   return t>=training?'第二编练司令部':'台湾防卫司令部（筹）'
+ }
  // 月份有据、具体日期不详时用游戏中的整编批次。主官改领兵团时保留棋子身份。
  const changes={
    王树声:[['1946-07-27','鄂西北军区']],
@@ -89,6 +96,6 @@ const Designations=((W)=>{
  const aliases=paths.flatMap((rows,i)=>[...rows,{name:W.roster[i][1],from:0}].map(r=>({...r,i})))
    // 双方都有第十九兵团。点名军令按国军番号匹配，敌军主官不参与指挥。
    .sort((a,b)=>b.name.length-a.name.length||Number(W.pla(a.i))-Number(W.pla(b.i)))
- return {at,fieldName,reportedEnemy,enemyLabel,shared,history,update,sync,sender,identify}
+ return {at,islandName,fieldName,reportedEnemy,enemyLabel,shared,history,update,sync,sender,identify}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Designations

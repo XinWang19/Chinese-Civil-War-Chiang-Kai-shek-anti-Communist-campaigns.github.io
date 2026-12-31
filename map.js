@@ -1,4 +1,4 @@
-function makeMap(canvas,getState,pick){
+function makeMap(canvas,getState,pick,getGuard){
  const C=World.cities,ctx=canvas.getContext('2d'),base=new Image(),mask=new Image()
  let w,h,scale,cx,cy,selected=null,hit=[],mode='战局',raf=0,zoom=1,drag,previous=null
  const redwash=document.createElement('canvas'),rw=redwash.getContext('2d')
@@ -147,6 +147,8 @@ function makeMap(canvas,getState,pick){
  hit=[]
  const units=new Map()
  for(const u of s.units.filter(u=>Game.visible(s,u)))if(!units.has(u.loc)||!u.red)units.set(u.loc,u)
+ const guard=getGuard?.()
+ if(guard)units.set(guard.loc,guard)
  // 开局突出电报涉及的五座城市。标注与隐藏部队的实际位置无关。
  const posts=military&&s.t<4&&scale>=24?Breakout.posts.map(name=>World.byName[name]):[]
  const opening=c=>posts.includes(c)
@@ -247,6 +249,8 @@ function makeMap(canvas,getState,pick){
  const s=getState()
  canvas.title=p?p.c.prov+' · '+p.c.name+'　'+(s.red[p.c.id]?'解放军':'国军')+(Game.fortress(p.c)?'（进攻风险极高）':'')+
    (s.damageUnknown||s.damageSince===s.t?'　破坏度未记录':'　破坏度 '+s.damage[p.c.id]+'%')+(Facilities.flood(s.t,p.c.id)?' · 黄泛区':''):''
+ const guard=getGuard?.()
+ if(guard&&p?.c.id===guard.loc)canvas.title+='　'+guard.name+' · '+guard.leader+' · '+Reports.strengthLabel(guard)+' · '+Game.riskLabel(guard)
  }
  }
  canvas.onpointercancel=()=>drag=null

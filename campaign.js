@@ -59,7 +59,51 @@ const count=s=>s.red.filter(x=>!x).length
 const scattered=(s,u)=>u.red&&u.scatterUntil>s.t
 const visible=(s,u)=>u.n>0&&!scattered(s,u)&&(!u.red||u.seen>s.t||u.hide<(s.red[u.loc]?75:25))
 const archive=s=>T.archive(s,start(0),visible)
-const forceReport=(s,a,read=archive(s))=>T.forceReport(s,a,read,visible)
+// 守备名册只读转运账。它不进入野战序列，不参加陆战、增援、补充或终局判定。
+// 传入周次时按该周界的地图计数，最后一次抢运只列入结算后的总册。
+const mainlandXII=roster.findIndex(r=>r[1]==='黄维')
+const islandId=-1
+function islandGuard(s,week){
+ const t=week??s.t
+ const n=week==null?s.evac:t===s.t?s.evac-(s.finalEvac||0):s.log.find(a=>a.t===t-1)?.evac
+ if(!n)return null
+ const changes=[],batches=[]
+ let vacant=false,received=0
+ function record(at){
+   const name=D.islandName(at,vacant)
+   if(changes.at(-1)?.name!==name)changes.push({from:at,name})
+ }
+ for(let j=s.log.length-1;j>=0;j--){
+   const a=s.log[j],at=a.t+1
+   if(at>t)break
+   // 只用当时已发出的覆没、重建通报。调走最后一批人或易帜均不等同于覆没。
+   for(const notice of a.notices||[]){
+     if(!notice.endsWith('全军覆没')&&!notice.endsWith('重建'))continue
+     const title=D.at(mainlandXII,a.t)
+     if(notice===title+'全军覆没')vacant=true
+     if(notice===title+'重建')vacant=false
+   }
+   if(a.evac>received){
+     const line=a.lines?.find(l=>l.includes('千人调往台湾'))
+     batches.push({at,source:line?.split('抽调 ')[0]||'大陆各部',n:a.evac-received})
+     received=a.evac
+   }
+   if(received&&at<t)record(at)
+ }
+ if(t===s.t){
+   const original=s.units[mainlandXII]
+   vacant=original?.wiped!=null&&!original.n
+ }
+ record(t)
+ if(week==null&&s.finalEvac)batches.push({at:t,source:'最后抢运',n:s.finalEvac})
+ return {i:islandId,name:changes.at(-1).name,leader:'胡琏',loc:N.台北.id,red:false,
+   ctrl:95,n,base:n,reorganizing:true,changes,batches}
+}
+function forceReport(s,a,read=archive(s)){
+ const report=T.forceReport(s,a,read,visible)
+ report.island=islandGuard(s,report.t)
+ return report
+}
 const exits=(s,c,red)=>c.links.filter(k=>s.red[k]===red)
 // 预判失去 c 后是否还有连续的两段友方通路。与城破后的撤退共用同一判定。
 const safeRear=(s,c)=>exits(s,c,false).filter(k=>C[k].links.some(j=>j!==c.id&&!s.red[j]))
@@ -102,7 +146,7 @@ function abandonsNortheast(s,o){
 }
 const risk=u=>microControl(u)>=80?0:clamp(Math.round((80-microControl(u))*.96+Math.max(0,55-u.mor)*.38),8,85)
 const refusesOnFailure=u=>W.refuseOnFailure.has(u.leader)
-const riskLabel=u=>microControl(u)>=80?'可直接指挥':(refusesOnFailure(u)?'拒令风险 ':'投共风险 ')+risk(u)+'%'
+const riskLabel=u=>u.reorganizing?'正在重组 · 不可调遣':microControl(u)>=80?'可直接指挥':(refusesOnFailure(u)?'拒令风险 ':'投共风险 ')+risk(u)+'%'
 // 从目标战区的己方城市反向搜索，只调动能沿友方交通线到达的部队。
 function reserve(s,z){
  const queue=C.filter(c=>c.zone===z&&!s.red[c.id]).map(c=>c.id)
@@ -260,6 +304,7 @@ const conscriptNote=u=>'补入 '+conscripts(u)+' 千人，'+(conscriptCost(u)?'�
 function validate(s,o){
  if(s.end)return '本局已结束'
  if(!o||!actions[o.act])return '请选定一项方针'
+ if(o.uid===islandId)return '胡琏所部正在重组，暂不可调遣。'
  if((o.scorchPolicy||o.scorch||o.act==='conscript')&&!northLost(s))return '华北尚未失守，暂无此项动员令'
  if(o.scorch&&(o.act!=='pull'||micro(o)))return '焦土撤退须指定收缩战区'
  if(cost(o)>s.stock)return '军需不足，可手书「筹集军需」'
@@ -1110,7 +1155,7 @@ function step(s,o,force=false){
  summary.undo=undo()
  return summary
 }
-return {start,restore,archive,forceReport,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
+return {start,restore,archive,forceReport,islandGuard,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Game
 

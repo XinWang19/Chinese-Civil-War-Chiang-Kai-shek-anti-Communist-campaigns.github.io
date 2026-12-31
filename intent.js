@@ -103,6 +103,13 @@ function parse(s,text,online){
  if(typeof text!=='string'||text.length>160)return reject()
  text=normalize(text)
  if(online!==undefined&&(typeof online!=='string'||!Object.hasOwn(intents,online)))return reject()
+ // 即使在线判定把手令归为战区部署，也不能把守备部改派回大陆或按旧番号重建。
+ if(s.evac){
+   const island=/胡[琏璉]|台湾防卫司令部|第二编练司令部|金门防卫司令部/.test(text)
+   const corps=/(?<!四野)第(?:十二|12)兵团/.test(text)&&!G.live(s).some(u=>u.name==='第十二兵团')&&
+     G.islandGuard(s).changes.some(e=>e.name==='第十二兵团')
+   if(island||corps)return {error:'胡琏所部正在重组，暂不可调遣。'}
+ }
  if(/(?:不|别|禁止|取消|暂缓|免于|拒绝|停止|阻止|不要).{0,6}(?:枪毙|枪决|处决)/.test(text.replace(/\s/g,'')))return {error:'已暂缓军法令。如需改发其他命令，请单独拟写。'}
  const info=identify(text,s.t,s.units)
  if(!info.city&&/大连|旅顺|旅大/.test(text))return {error:'旅大为苏军驻地。辽西沿海可调动的据点有秦皇岛、葫芦岛和锦州。'}

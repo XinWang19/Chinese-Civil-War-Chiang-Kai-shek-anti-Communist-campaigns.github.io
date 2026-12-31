@@ -278,6 +278,30 @@ footer [data-a=commit]{touch-action:manipulation}
 .service p:last-of-type:before{background:#e5b866}
 .service time{font:13px Georgia,serif;color:#b5bfc4}
 .service>small{display:block;margin-top:8px}
+.islandCard{display:flex;align-items:center;gap:10px;width:100%;min-width:0;flex:none;padding:11px 12px;border:1px solid #ba9d646e;border-left:3px solid #dbbb80;border-radius:3px;background:linear-gradient(110deg,#39567648,#1832473d);text-align:left}
+button.islandCard:hover{border-color:var(--gold);background-color:#43608433}
+.islandSeal{display:grid;place-items:center;flex:none;width:38px;height:53px;writing-mode:vertical-rl;font:700 19px/1 var(--kai);letter-spacing:2px;color:#edc783;border:3px double #bca070;background:#142534}
+.islandTitle{min-width:0;flex:1}
+.islandTitle b{font:700 16px/1.45 var(--serif)}
+.islandCard small{display:block;font-size:13px;margin-top:3px;color:#c1cbd2}
+.islandTitle small:last-child,.islandCard svg{color:var(--gold)}
+.islandMen{text-align:right;font-size:17px;font-weight:bold;color:#f1ddba;white-space:nowrap}
+.islandBatch{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;gap:12px;padding:0 2px 8px;border-bottom:1px solid var(--edge);font-size:14px}
+.islandBatch time{color:#b5bfc4;font:13px Georgia,serif}
+.islandBatch b{color:var(--gold)}
+.rollBody .islandCard{margin:10px 0 15px}
+.cityCard .islandCard{gap:6px;padding:7px}
+.cityCard .islandSeal{display:none}
+.cityCard .islandCard small{font-size:12px}
+@media(max-width:500px){
+ .islandCard{gap:7px;padding:9px}
+ .islandCard small{font-size:12px}
+ .islandTitle b{font-size:15px}
+ .islandBatch{gap:8px;font-size:13px}
+}
+@media(max-width:370px){
+ .islandSeal{display:none}
+}
 .posture,.slot{justify-content:space-between;font-size:14px;border-bottom:1px solid var(--edge);padding-bottom:8px}
 .posture span{color:#b4bdc2}
 .twins{gap:9px}
