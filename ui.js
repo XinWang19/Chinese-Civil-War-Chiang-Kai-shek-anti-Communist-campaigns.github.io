@@ -112,9 +112,13 @@ function cityStatus(v,c){
  ${v.levied?.[c.id]?'<small>地方强征累计 '+num(v.levied[c.id])+' / '+num(LateWar.quota(c))+'</small>':''}
  </div>`
 }
-// 旧档沿用原战果，在展示时更新旧的地点注释。
-const reportLine=line=>line.replace(/进攻([\u4e00-\u9fff]+)失败（(?:黑龙江|朝鲜边境)[^）]*）/g,
- (text,name)=>W.byName[name]?'进攻'+name+'失败（'+G.barrier(W.byName[name])+'）':text)
+// 旧档沿用原战果，只在展示时同步主官去向和地点注释。
+function reportLine(line,fallen){
+ if(line.endsWith('逃跑。')&&fallen.some(d=>d.fate==='投降'&&line.endsWith('失去建制，主官'+d.leader+'逃跑。')))
+   return line.replace(/逃跑。$/,'投降。')
+ return line.replace(/进攻([\u4e00-\u9fff]+)失败（(?:黑龙江|朝鲜边境)[^）]*）/g,
+   (text,name)=>W.byName[name]?'进攻'+name+'失败（'+G.barrier(W.byName[name])+'）':text)
+}
 function selectCity(c,index){
  if(view()!==s){
    pop.hidden=true
@@ -259,7 +263,7 @@ function recap(a){
  if(claimed)return prefix+claimed.place+'报称全歼'+claimed.enemy
  if(a.notices.length)return prefix+a.notices.join('　')
  if(stats.pending)return prefix+'报歼敌 '+stats.hit+' 千，损失 '+stats.loss+' 千'
- return reportLine(a.lines[0]||a.title)
+ return reportLine(a.lines[0]||a.title,R.fallen(a))
 }
 const attachment=a=>a?.note?`<div class="attachment"><b>${a.note.office}附笺</b>${a.note.body}</div>`:''
 function warningCard(w,detail=false){
@@ -523,7 +527,7 @@ function fateButton(){
 }
 function fateBook(){
  const entries=s.log.flatMap((a,i)=>R.fallen(a).map(d=>({...d,i,t:a.t+1})))
- const totals=['被击毙','被俘','逃跑'].map(f=>f+' '+entries.filter(d=>d.fate===f).length+' 次').join('　')
+ const totals=['被击毙','被俘','投降','逃跑'].map(f=>f+' '+entries.filter(d=>d.fate===f).length+' 次').join('　')
  const rows=entries.map(d=>btn('report',portrait(filedOfficer(d))+`<div><b>${d.leader}<em>${d.fate}</em> · ${d.name}</b>
    <small>第 ${d.t} 周　${G.date(d.t)}　${d.place}</small></div>`,d.i,'row fateEntry')).join('')
  openDialog('覆没部队主官去向',`<p>${totals}</p><small>按覆没时的主官逐次登记。点选可查当周原报。</small>${rows}`)
@@ -740,7 +744,7 @@ function report(a){
  ${attachment(a)}
  ${a.renames?.length?`<div class="intel-note">番号变更 · ${G.date(a.t+1)} 起${a.renames.map(x=>`<p>${x.red?'侦获':'军令'}　${x.leader}部<br>${x.from} → ${x.to}</p>`).join('')}</div>`:''}
  ${a.notices.filter(l=>!covered.has(l)).map(l=>'<p class="notice">'+l+'</p>').join('')}
- ${a.lines.map(l=>'<p>'+reportLine(l)+'</p>').join('')}
+ ${a.lines.map(l=>'<p>'+reportLine(l,fallen)+'</p>').join('')}
  ${worksReport(a)}
  ${dispatches.length?'<div class="rule">前线来电</div>'+numbers+pending+dispatches.map(r=>telegram(r,forces)).join(''):''}
  ${btn('close','阅毕','','gold')}`)
@@ -812,7 +816,7 @@ function help(){
  <p>部分兵团会随战局陆续报到，需要防区内仍有通往友城的据点。历周战报可查调入记录。</p>
  <p>后期战线动摇时，前线可能自行投共或接受和平改编。密报列出本周未干预时的风险。安抚该战区可让当时在区内的各部四周内不自行倒戈。收缩、整训或清查也能降低当周风险。强行微操单独判定。</p>
  <p>周末驻城所有相邻陆路均被敌军控制，或城破无路可退，国军就会全军覆没。解放军可能重创后分散潜伏或转移，前线仍报全歼，核查可辨真伪。潜伏中的部队不重复判围。</p>
- <p>国军部队覆没时，军务局通报主官被击毙、被俘或逃跑。打开历周战报中的「覆没部队主官去向」可逐条回看。逃跑者可在后方重建原部，主官被击毙或被俘则由副职接任。</p>
+ <p>国军部队覆没时，军务局通报主官被击毙、被俘、投降或逃跑。主官投降时，所部已失去建制，兵员计入损失。重建时只有逃出的主官可以归队，其余由副职接任。打开历周战报中的「覆没部队主官去向」可逐条回看。</p>
  <p>若国军缺员严重，补训处可调拨补充兵或重建番号。全局最多三批，通常间隔十二周，投共或整建制调离的部队不能重建。若失去最后一支机动部队，有条件时仍可紧急动员一次。</p>
  <h4>前线来电与核查</h4><p>控制度越低，主官越可能夸大战果、少报损失。待核评语仅依据发报时的控制度。账面兵力按上报数字统计，作战按实有人数结算。</p>
  <p>战报里的「军团现状」按周末列出各部驻地、兵力、士气、装备与控制度。旧报可展开「对照现状」，查看该部现在的去向。战后解密时，原账面和实有兵力并列。</p>

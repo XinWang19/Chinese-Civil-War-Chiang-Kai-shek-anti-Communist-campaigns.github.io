@@ -14,7 +14,10 @@ const Reports = ((W) => {
       const [name,leader]=W.roster[r.who]
       const deputy=a.ruling?.ok && a.ruling.who===r.who ? a.ruling : null
       const officer={who:r.who,name:r.sender||name,leader:r.leader||deputy?.next||leader,face:r.face??deputy?.nextFace,place:r.place}
-      rows.push({...officer,fate:r.fate||W.officerFate(officer),legacy:!r.fate})
+      // 早期存档没有去向，上一版则把尚未区分的投降者一律记为逃跑。
+      const fate=W.officerFate(officer)
+      const legacy=!r.fate || (r.fate==='逃跑' && fate==='投降')
+      rows.push({...officer,fate:legacy?fate:r.fate,legacy})
     }
     return rows
   }
