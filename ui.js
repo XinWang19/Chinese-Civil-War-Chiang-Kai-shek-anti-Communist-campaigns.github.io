@@ -24,7 +24,7 @@ $('#crest').innerHTML=`<g fill="currentColor">${times(12,i=>`<path transform="ro
 $('#compass').innerHTML+=times(8,i=>`<g transform="rotate(${45*i}) scale(${i%2?.62:1})"><path d="M0-43L7 0H-7Z" fill="#efe0b3" stroke="currentColor"/><path d="M0-43L7 0H0Z" fill="currentColor"/></g>`)+'<circle r="4" fill="currentColor"/>'
 for(const k of ['help','menu','plus','minus','home'])$('[data-a='+k+']').innerHTML=icon(k,22)
 const storage='jf1946.v1.'
-// 随附的推演只在三个手动栏位全空时自动写入一次。其他浏览器中已有的存档需由玩家选择换入。
+// 只写第 1 栏。玩家已有的个人进度须经确认才替换。
 const bundled=typeof SlotOneGame==='undefined'?null:SlotOneGame
 const bundleKey=storage+'imported.'+bundled?.seed
 function offerBundle(){
@@ -32,26 +32,37 @@ function offerBundle(){
 }
 function installBundle(replace=false){
  if(!offerBundle())return false
- const keys=[1,2,3].map(k=>storage+k)
+ const slot=storage+'1'
  let prior
  try{
-   prior=keys.map(k=>localStorage.getItem(k))
-   if(!replace&&prior.some(v=>v!=null))return false
+   prior=localStorage.getItem(slot)
+   if(!replace&&prior!=null)return false
    const data=JSON.stringify(bundled)
-   localStorage.setItem(keys[0],data)
-   if(localStorage.getItem(keys[0])!==data)throw Error()
+   localStorage.setItem(slot,data)
+   if(localStorage.getItem(slot)!==data)throw Error()
    localStorage.setItem(bundleKey,'1')
-   if(replace)for(const k of keys.slice(1))localStorage.removeItem(k)
    return true
  }catch{
-   if(prior)try{
+   if(prior!==undefined)try{
      localStorage.removeItem(bundleKey)
-     keys.forEach((k,i)=>prior[i]==null?localStorage.removeItem(k):localStorage.setItem(k,prior[i]))
+     if(prior==null)localStorage.removeItem(slot)
+     else localStorage.setItem(slot,prior)
    }catch{}
    return false
  }
 }
-installBundle()
+// 旧版附带局只有在内容完全相同时才自动更新。核对期间有新的存档写入便放弃替换。
+async function offerLatestGame(){
+ if(installBundle()||!offerBundle())return
+ try{
+   const prior=localStorage.getItem(storage+'1')
+   if(!prior||!globalThis.crypto?.subtle)return
+   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prior))
+   const hex=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+   if(hex==='4a6e8bfd3a669d19745e6fcfd7773a380e92bd2a520ff734c3759a711a027ab0'&&localStorage.getItem(storage+'1')===prior)installBundle(true)
+ }catch{}
+}
+offerLatestGame()
 function read(k){try{return G.restore(JSON.parse(localStorage.getItem(storage+k)))}catch{return null}}
 function store(k){try{localStorage.setItem(storage+k,JSON.stringify(s));return true}catch{toast('浏览器无法保存，请允许本地存储。');return false}}
 // 偏好独立于战局存档。只有新一周、读档或主动勾选时才恢复预选。
@@ -1067,7 +1078,7 @@ document.addEventListener('click',e=>{
  case 'help':help();break
  case 'menu':showMenu();break
  case 'bundle':
-   openDialog('导入随附推演',`<p>将第 ${bundled.t} 周末的推演写入第 1 栏，替换该栏旧档并清空第 2、3 栏。自动存档和回档前备份保留。</p><div class="twins">${btn('menu','取消')}${btn('installBundle','替换并清空','','gold')}</div>`)
+   openDialog('导入随附推演',`<p>将第 ${bundled.t} 周末的推演写入第 1 栏，替换该栏旧档。第 2、3 栏、自动存档和回档前备份均保留。</p><div class="twins">${btn('menu','取消')}${btn('installBundle','替换第 1 栏','','gold')}</div>`)
    break
  case 'installBundle':
    if(!installBundle(true))toast('未能导入，请检查浏览器存储空间。')
