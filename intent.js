@@ -98,6 +98,10 @@ function parse(s,text,online){
  if(online!==undefined&&online!==info.act)return reject()
  const {city,uid}=info,u=s.units[uid]
  if(s.log.some(a=>a.ruling?.ok&&text.includes(a.ruling.leader)))return {error:'原主官已被处决，请按现任主官或部队番号拟令。'}
+ // 旧姓名仍可查原战报，但不能借旧姓名把手令发给重建后的副职。
+ if(u&&info.act!=='audit'&&text.includes(W.roster[uid][1])&&u.leader!==W.roster[uid][1]){
+   return {error:'原主官已'+W.officerFate({leader:W.roster[uid][1]})+'，请按现任主官或部队番号拟令。'}
+ }
  if(uid>=W.firstCorps&&u?.joined==null)return {error:(W.local(uid)?'该地方部队':'该兵团')+'尚未报到。请按本周部队名册拟令。'}
  if(info.act==='execute'){
    if(!u||!u.n||u.red)return {error:'军法令须点名一位现役国军主官或其番号。'}

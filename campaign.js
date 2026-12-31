@@ -129,6 +129,9 @@ function relief(s,requestedId){
  const choices=[]
  const size=rebuild?Math.min(42,Math.ceil(dead.base*.38)):0
  const restoredName=rebuild?D.at(dead.i,s.t):null
+ // 只允许覆没时逃出的在任主官归队。军法已执行的主官不能借原番号复任。
+ const barred=rebuild&&s.log.some(a=>a.ruling?.ok&&a.ruling.leader===dead.leader)
+ const fate=rebuild&&(barred?'被枪毙':R.recordedFate(s,dead))
  if(rebuild)choices.push(strategy('rebuild',z,'重建'+restoredName,depot.name+' · 新编 '+size+' 千人，装备 46'))
  if(damaged.length)choices.push(strategy('draft',z,'补充现有部队','给'+damaged.length+'支部队各补最多八千人'))
  if(rebuild)choices.push(strategy('levy',z,'改编保安团',depot.name+' · 原番号下编入 '+Math.ceil(size/2)+' 千人'))
@@ -136,9 +139,11 @@ function relief(s,requestedId){
  if(choices.length<3)choices.push(strategy('save',z,'先筹军需'))
  const title=!active.length?'最后的预备队':rebuild?'重建覆没部队':s.t<115?'后方补训团':'紧急征补'
  const body='陆军现存 '+active.length+' 支机动部队，账面 '+onPaper/10+' 万人。'+(rebuild?
-   dead.name+'已全军覆没。'+(dead.name!==restoredName?'按现行编制，重建后称'+restoredName+'。':'')+dead.leader+'可在'+depot.name+'用新兵重建，或就地改编保安团。':
+   dead.name+'已全军覆没。'+(dead.name!==restoredName?'按现行编制，重建后称'+restoredName+'。':'')+
+   (fate==='逃跑'?dead.leader+'已逃出，正收容旧部。':'原主官已'+fate+'，拟由副职接任。')+
+   '可在'+depot.name+'用新兵重建，或就地改编保安团。':
    '补训处请优先填补'+damaged[0].name+'等部的缺额。')+(!active.length?'本周若不重建，将因无兵可调而结束本局。':'尚余 '+(3-(s.waves||0))+' 批兵员。')
- return {title,z,body,choices,dead,depot,damaged,size,recovery:true}
+ return {title,z,body,choices,dead,depot,damaged,size,fate,recovery:true}
 }
 function auditOrder(s,z,reviewId){
  const who=reviewId==null?z:s.units[reviewId]?.leader||roster[reviewId][1]
@@ -283,22 +288,30 @@ function executionOrder(u){
 }
 // 地方主官另有图集，原先已指派的副职仍沿用旧档中的肖像号。
 const staffFace=u=>u.face??null
+// 军法换将和覆没后的补任共用副职名册，不额外抽取战斗随机数。
+function appoint(s,u){
+ const names='敬川 怀远 文岳 绍廷 柏年 仲衡 维安 守仁 澄江 允章 士钧 明谦 秉义 青岳 景修 绍桐 伯川 启文 松年 继礼 德勋 怀瑾 砚秋 崇礼'.split(' ')
+ const surnames='沈方罗韩余丁郭程温武杜宋任高孟陆许姚顾江周邵唐秦'
+ // 早期存档可能缺少任命计数。即使重新编号，也不能复用已执行军法的姓名。
+ const unavailable=new Set(s.log.filter(a=>a.ruling?.ok).map(a=>a.ruling.leader))
+ for(const v of s.units)if(v.face!=null)unavailable.add(v.leader)
+ let n=s.appointments||0
+ const nameAt=i=>surnames[(i+Math.floor(i/names.length))%surnames.length]+names[i%names.length]
+ while(unavailable.has(nameAt(n)))n++
+ const occupied=new Set(s.units.filter(v=>v.n).map(staffFace))
+ const faces=names.map((_,i)=>(n+i)%names.length)
+ u.face=faces.find(k=>!occupied.has(k))??faces[0]
+ u.leader=nameAt(n)
+ u.ctrl=82;s.appointments=n+1
+}
 function sentence(s,u,modify){
  const result={who:u.i,name:u.name,leader:u.leader,face:u.face,place:C[u.loc].name,
    chance:executionChance(u),before:u.mor,ctrl:u.ctrl}
  result.ok=random(s)*100<result.chance
  if(result.ok){
-   // 虚构副职从尚未在任的肖像中选取。编号随存档递增，主官更换不改变部队编号。
-   const names='敬川 怀远 文岳 绍廷 柏年 仲衡 维安 守仁 澄江 允章 士钧 明谦 秉义 青岳 景修 绍桐 伯川 启文 松年 继礼 德勋 怀瑾 砚秋 崇礼'.split(' ')
-   const surnames='沈方罗韩余丁郭程温武杜宋任高孟陆许姚顾江周邵唐秦'
-   const n=s.appointments||0
-   const occupied=new Set(s.units.filter(v=>v.n).map(staffFace))
-   const faces=names.map((_,i)=>(n+i)%names.length)
-   const face=faces.find(k=>!occupied.has(k))??faces[0]
-   u.leader=surnames[(n+Math.floor(n/names.length))%surnames.length]+names[n%names.length]
-   u.face=face;u.ctrl=82;s.appointments=n+1
+   appoint(s,u)
    modify(u,-50)
-   result.next=u.leader;result.nextFace=face
+   result.next=u.leader;result.nextFace=u.face
  }else{
    modify(u,-10,0,-20)
    result.revolt=!refusesOnFailure(u)&&random(s)<.4
@@ -390,7 +403,7 @@ function step(s,o,force=false){
  if(l&&!u.n){
  u.wiped=s.t;u.gaps={}
  notices.push(u.name+'全军覆没')
- log(u.leader+'所部在'+C[u.loc].name+'失去建制，番号撤销。')
+ log(u.name+'失去建制，主官'+u.leader+W.officerFate(u)+'。')
  }
  }
  modify(u,-3,-2);return l
@@ -513,6 +526,10 @@ function step(s,o,force=false){
  log('补训团向'+wave.damaged.map(v=>v.name).join('、')+'拨发补充兵，各部最多八千人。')
  }else{
  const v=wave.dead,local=o.act==='levy'
+ if(wave.fate!=='逃跑'){
+   appoint(s,v)
+   log('原主官已'+wave.fate+'，由副职'+v.leader+'接任。')
+ }
  Object.assign(v,{n:local?Math.ceil(wave.size/2):wave.size,loc:wave.depot.id,mor:local?36:55,eq:local?28:46,gaps:{},rebuilt:true,wiped:null})
  const changed=D.update(v,s.t)
  if(changed)v.reformation={from:s.t,name:v.name}

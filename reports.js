@@ -1,11 +1,28 @@
 // 前线来电与参谋部复核。内部兵力、伤亡以千人计，兵力图和名册以万人显示。
 // 战斗始终使用 u.n，只有呈给玩家的兵力才计入未报损失。
-const Reports = (() => {
+const Reports = ((W) => {
   const pending = r => r.checked == null
   const confidence = ctrl => ctrl >= 80 ? '较可信' : ctrl >= 50 ? '宜互证' : '须慎信'
   const sum = values => values.reduce((a,b) => a+b, 0)
   // 原班主官用档案号查名册。换将后另存发报人，旧电不会随现任改署。
   const signedBy = u => u?.face==null ? {} : {leader:u.leader,face:u.face}
+  // 只读撤销番号的那一封电。旧档按当时的署名补显，不能从今天的名册倒查主官。
+  function fallen(a) {
+    const rows=[]
+    for (const r of a?.dispatches||[]) {
+      if ((!r.destroyed && r.kind!=='wiped') || r.who==null || W.pla(r.who)) continue
+      const [name,leader]=W.roster[r.who]
+      const deputy=a.ruling?.ok && a.ruling.who===r.who ? a.ruling : null
+      const officer={who:r.who,name:r.sender||name,leader:r.leader||deputy?.next||leader,face:r.face??deputy?.nextFace,place:r.place}
+      rows.push({...officer,fate:r.fate||W.officerFate(officer),legacy:!r.fate})
+    }
+    return rows
+  }
+  // 重建和名册优先采用覆没周的结论。只有没有这封电文的早期旧档才按姓名判断。
+  function recordedFate(s,u) {
+    const report=s.log.find(a=>a.t===u.wiped)
+    return fallen(report).find(d=>d.who===u.i && d.leader===u.leader)?.fate || W.officerFate(u)
+  }
   function strength(u) {
     if (!u.n || u.red) return u.n
     return Math.min(u.base, u.n + sum(Object.values(u.gaps || {})))
@@ -61,7 +78,7 @@ const Reports = (() => {
       }
       // 撤销番号时总部清点全周减员。城破无路、接战或行军耗尽兵力也会触发。
       // 只校正该部尚未归档的本周损失，不重掷战果，也不追改前几周的电报。
-      const destroyed = own > 0 && (kind === 'wiped' || (!u.red && u.n === 0))
+      const destroyed = !u.red && own > 0 && (kind === 'wiped' || u.n === 0)
       if (destroyed) {
         for (const r of dispatches) {
           if (r.who === u.i) r.loss = r.actual.loss
@@ -74,7 +91,7 @@ const Reports = (() => {
       }
       dispatches.push({
         who:u.i, sender:u.name, ...signedBy(u), z:city.zone, place:city.name, kind, ctrl, loss, hit,
-        ...(destroyed ? {destroyed:true} : {}),
+        ...(destroyed ? {destroyed:true,fate:W.officerFate(u)} : {}),
         actual:{loss:own, hit:enemy}
       })
     }
@@ -136,6 +153,6 @@ const Reports = (() => {
     }
     return result
   }
-  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,hasPending,audit,totals}
-})()
+  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,hasPending,audit,totals,fallen,recordedFate}
+})(typeof module!=='undefined'?require('./world'):World)
 if (typeof module !== 'undefined') module.exports = Reports

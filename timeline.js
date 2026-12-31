@@ -174,18 +174,21 @@ const Timeline = ((W)=>{
      byId.set(i,row)
    }
    // 退出序列只依照该周已通报的事实。易帜后不再向旧部的发报栏提供新驻地。
+   const fallen=new Map(R.fallen(a).map(d=>[d.who,d]))
    for(const i of new Set([...before.keys(),...involved])){
      if(i==null||W.pla(i)||byId.has(i))continue
-     const u=before.get(i)||a.dispatches?.find(r=>r.who===i)
+     const fall=fallen.get(i)
+     const u=fall||before.get(i)||a.dispatches?.find(r=>r.who===i)
      const replacement=a.ruling?.ok&&a.ruling.who===i?a.ruling:null
      const name=u?.name||u?.sender||D.at(i,a.t),leader=replacement?.next||u?.leader||W.roster[i][1]
      let exit
      if(a.defection?.who===i)exit=a.defection.peace?'和平改编':'自发投共'
      else if(lines.includes(leader+'率部投共'))exit='已投共'
-     else if(lines.includes(name+'全军覆没')||a.dispatches?.some(r=>r.who===i&&(r.destroyed||r.kind==='wiped')))exit='全军覆没'
+     else if(fall||lines.includes(name+'全军覆没'))exit='全军覆没'
      else if(a.lines?.some(l=>l.startsWith(name+'抽调 ')&&l.includes('调往台湾')))exit='全数转运台湾'
      if(!exit&&!involved.has(i))continue
      const row={i,name,leader,face:replacement?.nextFace??u?.face,exit:exit||'当周状态未记录'}
+     if(fall&&exit==='全军覆没')row.fate=fall.fate
      left.push(row)
      byId.set(i,row)
    }

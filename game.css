@@ -322,6 +322,13 @@ dialog::backdrop{background:#070e17a1;backdrop-filter:blur(3px)}
 .telegram.false{--mark:#f59e83}
 .telegram.crossing{--mark:#f1ac81;border-left:3px solid var(--mark);background:#c78d5612}
 .telegram.levies{--mark:#e9a47d;border-left:3px solid var(--mark);background:#a44c3312}
+.telegram.losses{--mark:#f59e83;border-left:3px solid #c66e4c;background:#9c48311a}
+.losses .sender+.sender{border-top:1px solid var(--edge);padding-top:9px}
+.losses .sender .portrait{flex:none}
+.losses .sender small{line-height:1.55}
+.rollTotal{display:block;color:#dbd1bd;font-variant-numeric:tabular-nums}
+.rollTotal span{white-space:nowrap}
+.row.fateEntry em{display:inline;font-size:inherit}
 .row.levyLink{justify-content:space-between}
 .levyRow{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #bbc7d225;padding-top:7px;font-size:14px}
 .levyRow small{display:block;color:#bcc3c5}

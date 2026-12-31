@@ -147,12 +147,20 @@ const profiles={
 }
 const guardProfile=u=>local(u?.i)&&u.face==null&&u.leader===roster[u.i][1]?profiles[u.leader]:null
 
+// 按覆没当时的主官判定。战场死亡沿用战报口径，徐远举被扣押归入被俘。
+// 未列入者及本局接任的虚构副职均按逃跑处理。易帜、撤退及军法处决另行结算。
+const fates=new Map([
+ ['张灵甫','被击毙'],['邱清泉','被击毙'],['黄百韬','被击毙'],
+ ['杜聿明','被俘'],['黄维','被俘'],['徐远举','被俘']
+])
+const officerFate=u=>u.face==null&&fates.get(u.leader)||'逃跑'
+
 // 兵棋设定。只影响越级手令未获服从时的反应，按主官匹配，兼容旧档和改编后的番号。
 const refuseOnFailure=new Set([
  '阎锡山','马步芳','白崇禧','胡宗南','薛岳','张灵甫',
  '黄百韬','黄维','杜聿明','邱清泉','李弥','孙元良','刘汝明','毛森','徐远举'
 ])
-return {cities,byName,roster,regions,zones,dist,atlas,refuseOnFailure,firstCorps,pla,corps,firstLocal,local,guards,guardProfile,police}
+return {cities,byName,roster,regions,zones,dist,atlas,refuseOnFailure,officerFate,firstCorps,pla,corps,firstLocal,local,guards,guardProfile,police}
 })()
 if(typeof module!='undefined')module.exports=World
 

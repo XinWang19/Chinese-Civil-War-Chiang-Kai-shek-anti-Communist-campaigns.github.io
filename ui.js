@@ -236,7 +236,8 @@ function top(){
 const crossingTitle=d=>d.name.startsWith('东')?'东野入关':'四野入关'
 const crossingBrief=d=>crossingTitle(d)+' · '+d.place+'接战'
 const headlines=a=>[...(a.crossing?[crossingBrief(a.crossing)]:[]),...(a.bulletins||[]).map(d=>d.title)]
-const priorityReport=a=>a.crossing||a.bulletins?.some(d=>d.urgent)||a.review||a.defection||a.ruling||a.refusal||a.notices.some(n=>n.includes('投共'))
+const lostOfficers=a=>R.fallen(a).map(d=>d.leader+d.fate)
+const priorityReport=a=>a.crossing||a.bulletins?.some(d=>d.urgent)||a.review||a.defection||a.ruling||a.refusal||a.dispatches?.some(r=>r.destroyed)||a.notices.some(n=>n.includes('投共'))
 function recap(a){
  if(!a)return ''
  if(a.ruling)return a.ruling.ok?a.ruling.next+'接任'+a.ruling.name:'枪毙'+a.ruling.leader+'未遂'+(a.ruling.revolt?'，所部投共':'')
@@ -294,7 +295,8 @@ function setAutoJudge(e){
 function brief(){
  const b=G.briefing(s),last=s.log[0],what=recap(last)
  const priority=autoJudge&&last&&priorityReport(last)
- const summary=priority&&last.bulletins?.some(d=>d.urgent)?headlines(last).join('　'):what
+ const losses=lostOfficers(last)
+ const summary=losses.length?losses.join('、')+'　'+what:priority&&last.bulletins?.some(d=>d.urgent)?headlines(last).join('　'):what
  const alert=G.warning(s)
  const supervised=s.units.find(G.supervised)
  const options=[...b.choices,...(custom?[custom]:[])]
@@ -347,7 +349,7 @@ function roster(red=false){
  const warning=u.i===alert?.who?'<em>私下接洽 · 自行易帜风险 '+alert.risk+'%</em>':!red&&u.calmUntil>s.t?'<small>安抚中 · 余 '+(u.calmUntil-s.t)+' 周</small>':''
  return band+btn('find',portrait(u)+`<div><b>${title}${u.rebuilt?' · 重建':u.joined===s.t?' · 新到':''}</b>${post?'<small class="postName">'+post+'</small>':''}<small>${C[u.loc].name} · ${R.strengthLabel(u)}　士气 ${u.mor}　装备 ${u.eq}</small><small>${red?'隐蔽值 '+u.hide:controlText(u)+'　'+(G.microControl(u)<80?'强令':'')+G.riskLabel(u)}</small>${warning}${!red&&atRisk(u)?'<em>'+exitText(C[u.loc])+'</em>':''}</div>`,u.i,group?'row grouped':'row')
  }).join('')||'<p>暂无已知部队。</p>'}
- ${!red?s.units.filter(u=>u.wiped!=null&&!u.red&&!u.n).map(u=>`<div class="posture">${u.name}<span>第 ${u.wiped+1} 周覆没</span></div>`).join(''):''}</div>`
+ ${!red?s.units.filter(u=>u.wiped!=null&&!u.red&&!u.n).map(u=>`<div class="posture"><div>${u.name}<small>第 ${u.wiped+1} 周覆没</small></div><em>${u.leader}${R.recordedFate(s,u)}</em></div>`).join(''):''}</div>`
 }
 function chart(values,t){
  const end=values.length-1
@@ -403,7 +405,7 @@ function timeline(){
   $('#weekPlot').innerHTML=chart(v,t)
   $('#weekEntry').innerHTML=`<b>${G.date(t)}　${v[t]} 城　${t?delta(v[t]-v[t-1]):'开局'}</b>
   ${a?btn('report','第 '+t+' 周战报 '+icon('right',14),s.t-t):''}
-  <small>${a?[...headlines(a),...a.notices].join('　')||a.title:'拖动滑块，回看各周战局。'}</small>`
+  <small>${a?[...headlines(a),...lostOfficers(a),...a.notices].join('　')||a.title:'拖动滑块，回看各周战局。'}</small>`
   $('#plotMap').innerHTML=btn('viewWeek',icon('map',16)+'查看 '+G.date(t)+' 地图',t,'bookLink')
  }
  $('#weekRange').oninput=e=>inspect(+e.target.value)
@@ -512,6 +514,17 @@ function corpsButton(){
  const count=s.log.filter(a=>a.arrival||a.defection||a.ruling).length
  return count?btn('corpsBook',icon('book',16)+'兵团调入、军法与易帜 <small>'+count+' 周</small>'+icon('right',14),'','bookLink'):''
 }
+function fateButton(){
+ const count=s.log.reduce((n,a)=>n+R.fallen(a).length,0)
+ return count?btn('fateBook',icon('group',16)+'覆没部队主官去向 <small>'+count+' 条</small>'+icon('right',14),'','bookLink'):''
+}
+function fateBook(){
+ const entries=s.log.flatMap((a,i)=>R.fallen(a).map(d=>({...d,i,t:a.t+1})))
+ const totals=['被击毙','被俘','逃跑'].map(f=>f+' '+entries.filter(d=>d.fate===f).length+' 次').join('　')
+ const rows=entries.map(d=>btn('report',portrait(filedOfficer(d))+`<div><b>${d.leader}<em>${d.fate}</em> · ${d.name}</b>
+   <small>第 ${d.t} 周　${G.date(d.t)}　${d.place}</small></div>`,d.i,'row fateEntry')).join('')
+ openDialog('覆没部队主官去向',`<p>${totals}</p><small>按覆没时的主官逐次登记。点选可查当周原报。</small>${rows}`)
+}
 function corpsBook(){
  const list=s.log.flatMap((a,i)=>[a.arrival,a.defection,a.ruling].filter(Boolean).map(d=>{
    const type=d===a.ruling?(d.ok?'枪毙 · '+d.next+'接任':'军法令未遂'):a.arrival===d?'报到':changeText(d)
@@ -548,10 +561,10 @@ function history(){
  const rows=s.log.map((a,i)=>{
  const totals=R.totals(a,s.end)
  const status=totals.pending?totals.pending+' 封待核':totals.discrepancies?totals.discrepancies+' 封失实':a.dispatches?.length?'已核实':''
- const tags=headlines(a).map(title=>'<em>'+title+'</em>').join('')+(a.arrival?'<em>'+a.arrival.name+'报到</em>':'')+(a.defection?'<em>'+a.defection.leader+' · '+changeText(a.defection)+'</em>':'')+(a.levies?'<em>强征 '+num(a.levies.total)+'</em>':'')
+ const tags=[...headlines(a),...lostOfficers(a)].map(title=>'<em>'+title+'</em>').join('')+(a.arrival?'<em>'+a.arrival.name+'报到</em>':'')+(a.defection?'<em>'+a.defection.leader+' · '+changeText(a.defection)+'</em>':'')+(a.levies?'<em>强征 '+num(a.levies.total)+'</em>':'')
  return btn('report',`<div><small>${G.date(a.t)}　${a.event||a.z}${a.refusal?' · <em>拒令</em>':''}${a.renames?.length?' · <em>改编</em>':''}${a.note?' · 附笺':''}</small>${a.title}${tags}<small>城池 ${delta(a.delta)}　军需 ${delta(a.supply)}</small></div><span class="fileStatus">${status}${icon('right',15)}</span>`,i,'row history')
  }).join('')
- panel.innerHTML=`<div class="list">${replayCard()}${newsButton()}${corpsButton()}${levyButton()}${chartButton()}<h3>当前战区部署</h3>${W.regions.map(z=>`<div class="posture">${z}<span>${G.order(s,z)==='keep'?'自行处置':G.actions[G.order(s,z)][0]+' · 剩余 '+(s.orders[z].until-s.t)+' 周'}</span></div>`).join('')}
+ panel.innerHTML=`<div class="list">${replayCard()}${newsButton()}${corpsButton()}${fateButton()}${levyButton()}${chartButton()}<h3>当前战区部署</h3>${W.regions.map(z=>`<div class="posture">${z}<span>${G.order(s,z)==='keep'?'自行处置':G.actions[G.order(s,z)][0]+' · 剩余 '+(s.orders[z].until-s.t)+' 周'}</span></div>`).join('')}
  <h3>往来电文</h3><p>${s.end?'战后档案已解密。展开「军团现状」可对照当周账面兵力和实数，查阅当时未探明的部队。':'将领可能夸大战果、少报损失。打开待核战报可派员核查。'}</p>${rows}</div>`
  $('#mapWeek').oninput=e=>showWeek(+e.target.value-1)
  syncModes();showWeek(s.t)
@@ -576,7 +589,7 @@ function forceFigures(u,estimated){
  return `<div class="forceFigures">${numbers}</div>${note}`
 }
 function forceState(u,label,estimated){
- if(u.exit)return `<div class="forcePlace"><b>${label}</b><em>${u.exit}</em></div>`
+ if(u.exit)return `<div class="forcePlace"><b>${label}</b><em>${u.exit}${u.fate?' · '+u.fate:''}</em></div>`
  const risk=u.roads===0?'已被合围':u.roads===1?'仅余一条退路':''
  const place=C[u.loc]?.name||'驻地不详'
  const note=[u.note,u.visit!=null?'督战微操 '+u.visit+'%':''].filter(Boolean).join(' · ')
@@ -596,7 +609,7 @@ function forceSection(a){
    if(u)state=forceState(u,u.name+' · '+u.leader,now.estimated)
    else{
      const last=s.units[i]
-     state=last?.red?'已易帜，退出国军序列':last?.wiped!=null?'第 '+(last.wiped+1)+' 周全军覆没':
+     state=last?.red?'已易帜，退出国军序列':last?.wiped!=null?'第 '+(last.wiped+1)+' 周全军覆没，'+last.leader+R.recordedFate(s,last):
        last&&!last.n?'已退出国军序列':'暂无可查记录'
    }
    return `<details class="compareForce"><summary>${s.end?'查看撤离前状态':'对照现状'} · ${G.date(s.t)}${icon('down',14)}</summary>${state}</details>`
@@ -676,17 +689,23 @@ function crossingTelegram(d){
  <div class="sender">${portrait(officer)}<div><b>${crossingTitle(d)}</b><small>${d.name} · ${officer.leader}部</small></div><span>急电</span></div>
  <p>委员长，我军在<em>${d.place}</em>与${officer.leader}部交火，证实该部已入关。</p></article>`
 }
+// 覆没通报只合计该部当周的来电。查阅旧电或重建后仍按当周署名和核查进度显示。
+function rollCall(a,d){
+ const unit=R.totals({dispatches:a.dispatches.filter(r=>r.who===d.who)},s.end)
+ const resumed=d.legacy&&d.fate!=='逃跑'&&s.log.find(b=>b.t>a.t&&b.notices?.includes(D.at(d.who,b.t)+'重建')&&
+   b.lines?.some(l=>l.startsWith(d.leader+'在')&&l.includes('新编 ')))
+ return `<div class="sender">${portrait(filedOfficer(d))}<div><b>${d.leader}</b> · ${d.place}
+   <small class="notice">${d.name}全军覆没<span class="rollTotal">该部本周${unit.pending?'估计损失':'核定损失'} <span>${people(unit.loss)}</span></span></small>
+   ${resumed?'<small>旧档按原规则于第 '+(resumed.t+1)+' 周由该主官复任。</small>':''}</div>
+   <span>${d.fate}</span></div>`
+}
 function report(a){
  const result=a.ruling
  const totals=R.totals(a,s.end)
  const dispatches=a.dispatches||[]
  const forces=forceSection(a)
- // 覆没通报汇总同一支部队本周各次接战，只作展示，不再计入周报总数。
- const rollCalls=new Map()
- for(const r of dispatches)if(r.destroyed){
-   const unit=R.totals({dispatches:dispatches.filter(d=>d.who===r.who)},s.end)
-   rollCalls.set(D.sender(r)+'全军覆没','　该部本周'+(unit.pending?'估计损失':'核定损失')+' '+people(unit.loss))
- }
+ const fallen=R.fallen(a)
+ const covered=new Set(fallen.map(d=>d.name+'全军覆没'))
  const label=totals.pending?'暂计':'核定'
  const numbers=dispatches.length?`<div class="reportSum"><span>${label}歼敌 <b>${people(totals.hit)}</b></span><span>${label}损失 <b>${people(totals.loss)}</b></span></div>`:''
  const pending=totals.pending?`<small>${totals.pending} 封来电待核。核查占用一周，消耗 ${G.actions.audit[2]} 军需。拟令后须签发才生效。</small>`:''
@@ -695,6 +714,7 @@ function report(a){
  <div class="weekLinks">${btn('viewWeek',icon('map',14)+'周初地图',a.t)}${btn('viewWeek','周末地图'+icon('right',14),a.t+1)}${G.canRewind(s,a.t)?btn('reportRewind',icon('rewind',14)+'回到本周初',a.t):''}</div>
  ${forces.roll}
  ${crossingTelegram(a.crossing)}
+ ${fallen.length?`<article class="telegram losses"><div class="rule">军务局 · 覆没通报</div>${fallen.map(d=>rollCall(a,d)).join('')}</article>`:''}
  ${result?`<article class="telegram false ruling"><div class="sender">${portrait(filedOfficer(result))}<div><b>${result.leader}</b> · ${result.name}<small>${result.place}　签发时成功率 ${result.chance}%</small></div><span>${result.ok?'已执行':'未遂'}</span></div>
  ${result.ok?`<div class="sender">${portrait({face:result.nextFace,leader:result.next})}<div><b>${result.next}</b> · 副职接任<small>虚构主官　初始控制度 82%</small></div></div>`:''}
  <p>${result.ok?'原主官被枪毙，所部士气大跌。':result.revolt?'原主官率部投共。':'原主官留任，控制度下降 20 点。'}军法令生效时士气 ${result.before} → ${result.after}。</p>${forces.inline(result.who,result.name)}</article>`:''}
@@ -711,7 +731,7 @@ function report(a){
  ${findings(a)}
  ${attachment(a)}
  ${a.renames?.length?`<div class="intel-note">番号变更 · ${G.date(a.t+1)} 起${a.renames.map(x=>`<p>${x.red?'侦获':'军令'}　${x.leader}部<br>${x.from} → ${x.to}</p>`).join('')}</div>`:''}
- ${a.notices.map(l=>'<p class="notice">'+l+(rollCalls.get(l)||'')+'</p>').join('')}
+ ${a.notices.filter(l=>!covered.has(l)).map(l=>'<p class="notice">'+l+'</p>').join('')}
  ${a.lines.map(l=>'<p>'+reportLine(l)+'</p>').join('')}
  ${worksReport(a)}
  ${dispatches.length?'<div class="rule">前线来电</div>'+numbers+pending+dispatches.map(r=>telegram(r,forces)).join(''):''}
@@ -748,6 +768,8 @@ function finish(){
  panel.innerHTML=`<div class="scene" style="background-position:center bottom"><div>终章　${G.date(s.t)}</div><h1>战败逃台</h1></div><div class="list"><h2>大陆指挥结束</h2><p>您以蒋介石的身份指挥了 ${s.t} 周。专机已降落台北。${s.finalCities?'撤离前最后一份周报里，还有 '+s.finalCities+' 座大陆据点在手。地图保留了当时的战线。':'大陆据点已全部陷落。'}</p>
  ${btn('milestones',icon('book',16)+'史实日期对照 '+icon('right',14),'','bookLink')}
  ${newsButton()}
+ ${lostOfficers(s.log[0]).length?btn('report','末周覆没 · '+lostOfficers(s.log[0]).join('、'),0,'row'):''}
+ ${fateButton()}
  ${levyButton()}
  <h3>共撤往台湾 ${num(s.evac)} 人</h3><p>其中最后抢运 ${num(s.finalEvac)} 人。越级手令遭拒 ${s.log.filter(a=>a.refusal).length} 次，强令引发投共 ${s.flips-changes.length} 次。${changes.length?'另有 '+(changes.length-peace)+' 部自发投共、'+peace+' 部接受和平改编。':''}</p>${corpsButton()}<p>大陆累计守城 ${s.holds} 城周</p>${chartButton()}${debrief}${btn('report','最后一周战报',0,'row')}${btn('restart','重新推演','','gold')}</div>`
 }
@@ -781,7 +803,8 @@ function help(){
  <p>部分兵团会随战局陆续报到，需要防区内仍有通往友城的据点。历周战报可查调入记录。</p>
  <p>后期战线动摇时，前线可能自行投共或接受和平改编。密报列出本周未干预时的风险。安抚该战区可让当时在区内的各部四周内不自行倒戈。收缩、整训或清查也能降低当周风险。强行微操单独判定。</p>
  <p>周末驻城所有相邻陆路均被敌军控制，或城破无路可退，国军就会全军覆没。解放军可能重创后分散潜伏或转移，前线仍报全歼，核查可辨真伪。潜伏中的部队不重复判围。</p>
- <p>若国军缺员严重，补训处可调拨补充兵，或由原主官在后方重建覆没番号。全局最多三批，通常间隔十二周，投共或整建制调离的部队不能重建。若失去最后一支机动部队，有条件时仍可紧急动员一次。</p>
+ <p>国军部队覆没时，军务局通报主官被击毙、被俘或逃跑。打开历周战报中的「覆没部队主官去向」可逐条回看。逃跑者可在后方重建原部，主官被击毙或被俘则由副职接任。</p>
+ <p>若国军缺员严重，补训处可调拨补充兵或重建番号。全局最多三批，通常间隔十二周，投共或整建制调离的部队不能重建。若失去最后一支机动部队，有条件时仍可紧急动员一次。</p>
  <h4>前线来电与核查</h4><p>控制度越低，主官越可能夸大战果、少报损失。待核评语仅依据发报时的控制度。账面兵力按上报数字统计，作战按实有人数结算。</p>
  <p>战报里的「军团现状」按周末列出各部驻地、兵力、士气、装备与控制度。旧报可展开「对照现状」，查看该部现在的去向。战后解密时，原账面和实有兵力并列。</p>
  <p>国军整建制覆没时，总部会按番号清点该部本周全部损失。覆没通报列出合计，已包含在周报总数中。核查后可见实数。</p>
@@ -892,7 +915,7 @@ function resolve(force){
  map.select(city);render()
  if(mobile&&s.end)panel.scrollIntoView({block:'start'})
  else if(atBottom)window.scrollTo(0,document.documentElement.scrollHeight)
- if(!autoJudge&&(a.crossing||(!s.end&&(force||priorityReport(a)))))report(a)
+ if(!autoJudge&&(a.crossing||R.fallen(a).length||(!s.end&&(force||priorityReport(a)))))report(a)
 }
 function appease(id){
  const alert=G.warning(s)
@@ -1012,6 +1035,7 @@ document.addEventListener('click',e=>{
  custom=order;choice=3;tab=0;revision++;modal.close();render();commit();break
  }
  case 'corpsBook':corpsBook();break
+ case 'fateBook':fateBook();break
  case 'guardBook':guardBook();break
  case 'levyBook':levyBook();break
  case 'newsBook':newsBook();break
