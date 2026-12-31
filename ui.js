@@ -1020,7 +1020,7 @@ function commit(){
  if(G.micro(o)||warn||exposed){
  const forced=u&&G.microControl(u)<80
  const risk=u&&!warn&&['move','strike'].includes(o.act)?Infra.motionRisk(s,u.loc,o.target):0
- openDialog('复核手令',`<h3>${o.title}</h3>${u||!warn?'<p>'+o.desc+'</p>':''}${warn?'<p><em>参谋部警告，进攻'+dest.name+'风险极高。</em><br>'+G.barrier(dest)+'，请慎重决断。</p>':''}${exposed?'<div class="intel-note"><b>参谋部警告</b><p>东北共军战斗力强悍，装备精良。</p></div>':''}${risk?'<p><em>沿线设施重损，机动失败概率 '+risk+'%。</em>受阻仍消耗本周军令与军需。</p>':''}${forced?'<p>'+forceWarning(u)+'即便服从也会损失士气。</p>':''}<div class="twins">${btn('close','暂缓')}${btn('force',forced?'强行微操':warn?'仍令进攻':'确认签发','','gold')}</div>`);return
+ openDialog('复核手令',`<h3>${o.title}</h3>${u||!warn?'<p>'+o.desc+'</p>':''}${warn?'<p><em>参谋部警告，进攻'+dest.name+'风险极高。</em><br>'+G.barrier(dest)+'，请慎重决断。</p>':''}${exposed?'<div class="intel-note"><b>参谋部警告</b><p>东北共军战斗力强悍，装备精良。假如入关，将破坏关内的战略平衡。</p></div>':''}${risk?'<p><em>沿线设施重损，机动失败概率 '+risk+'%。</em>受阻仍消耗本周军令与军需。</p>':''}${forced?'<p>'+forceWarning(u)+'即便服从也会损失士气。</p>':''}<div class="twins">${btn('close','暂缓')}${btn('force',forced?'强行微操':warn?'仍令进攻':'确认签发','','gold')}</div>`);return
  }
  resolve(false)
 }
