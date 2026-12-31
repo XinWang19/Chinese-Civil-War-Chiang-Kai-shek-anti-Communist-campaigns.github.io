@@ -280,7 +280,23 @@ footer [data-a=commit]{touch-action:manipulation}
 .service>small{display:block;margin-top:8px}
 .islandCard{display:flex;align-items:center;gap:10px;width:100%;min-width:0;flex:none;padding:11px 12px;border:1px solid #ba9d646e;border-left:3px solid #dbbb80;border-radius:3px;background:linear-gradient(110deg,#39567648,#1832473d);text-align:left}
 button.islandCard:hover{border-color:var(--gold);background-color:#43608433}
-.islandSeal{display:grid;place-items:center;flex:none;width:38px;height:53px;writing-mode:vertical-rl;font:700 19px/1 var(--kai);letter-spacing:2px;color:#edc783;border:3px double #bca070;background:#142534}
+.portrait.huLian{display:block;object-fit:cover;object-position:50% 0;background:#493a2a}
+button.islandCard .portrait{width:59px;height:59px}
+.islandProfile{display:grid;grid-template-columns:37% minmax(0,1fr);gap:clamp(10px,3vw,20px);padding:13px;background:linear-gradient(115deg,#112234,#2d435652)}
+.islandArt{position:relative;display:block;width:100%;min-width:0;justify-self:center;cursor:zoom-in}
+.islandArt .portrait{width:100%;height:auto;aspect-ratio:2/3;object-fit:contain}
+.islandArt:hover .portrait{border-color:#ffe1a1}
+.islandArt svg{position:absolute;bottom:5px;right:5px;background:#0e1a24d9;border:1px solid var(--edge);border-radius:2px;padding:2px}
+.islandArt[aria-expanded=false] svg:last-child,.islandArt[aria-expanded=true] svg:first-of-type{display:none}
+.islandArt[aria-expanded=true]{grid-column:1/-1;width:min(100%,42dvh);cursor:zoom-out}
+.islandArt[aria-expanded=true]+.islandBio{grid-column:1/-1}
+.islandBio{display:grid;gap:10px;font-size:14px;color:#d4d7d2}
+.islandBio>div>b{font:700 clamp(24px,6vw,32px)/1.2 var(--kai);letter-spacing:.1em;color:#ffe1ab;margin-right:5px}
+.islandBio .islandFacts{display:flex;flex-wrap:wrap;gap:5px 16px;border-block:1px solid var(--edge);padding:9px 0;font-size:13px}
+.islandFacts span{white-space:nowrap}
+.islandFacts b{color:#f3e8cc}
+.islandProfile .islandBio small{margin:0;color:var(--gold)}
+.islandBio small:first-child{font:700 15px/1.5 var(--serif)}
 .islandTitle{min-width:0;flex:1}
 .islandTitle b{font:700 16px/1.45 var(--serif)}
 .islandCard small{display:block;font-size:13px;margin-top:3px;color:#c1cbd2}
@@ -291,16 +307,29 @@ button.islandCard:hover{border-color:var(--gold);background-color:#43608433}
 .islandBatch b{color:var(--gold)}
 .rollBody .islandCard{margin:10px 0 15px}
 .cityCard .islandCard{gap:6px;padding:7px}
-.cityCard .islandSeal{display:none}
+.cityCard .islandCard .portrait{width:42px;height:42px}
+.cityCard .islandCard svg,.cityCard .islandMen small{display:none}
+.cityCard .islandTitle b{font-size:14px}
+.cityCard .islandMen{font-size:14px}
 .cityCard .islandCard small{font-size:12px}
 @media(max-width:500px){
  .islandCard{gap:7px;padding:9px}
+ button.islandCard .portrait{width:49px;height:49px}
+ .islandProfile{gap:12px}
+ .islandBio{gap:7px;font-size:12px}
+ .islandBio .islandFacts{gap:4px 10px;padding-block:6px;font-size:12px}
+ .islandBio small:first-child{font-size:14px}
  .islandCard small{font-size:12px}
  .islandTitle b{font-size:15px}
  .islandBatch{gap:8px;font-size:13px}
 }
 @media(max-width:370px){
- .islandSeal{display:none}
+ button.islandCard .portrait{width:39px;height:39px}
+ button.islandCard svg,button.islandCard .islandMen small{display:none}
+ button.islandCard .islandMen{font-size:14px}
+ .islandProfile{gap:9px}
+ dialog:has(.islandProfile) .dialogHead{font-size:14px;padding-inline:16px}
+ .islandProfile~.service p{gap:8px;margin-left:2px;font-size:13px}
 }
 .posture,.slot{justify-content:space-between;font-size:14px;border-bottom:1px solid var(--edge);padding-bottom:8px}
 .posture span{color:#b4bdc2}

@@ -98,6 +98,7 @@ function toast(m){$('#toast').textContent=m;$('#toast').hidden=false;clearTimeou
 const btn=(a,t,d='',cls='',disabled=false)=>`<button data-a="${a}" data-id="${d}" class="${cls}" ${disabled?'disabled':''}>${t}</button>`
 // 肖像跟随原始档案号。改编、重建或更换阵营不改变主官的头像。
 function portrait(u){
+ if(u.reorganizing&&u.leader==='胡琏')return '<img class="portrait huLian" src="assets/hu-lian.png" alt="胡琏肖像">'
  const face=G.staffFace(u)
  if(face!=null)return `<div class="portrait deputy" role="img" aria-label="${u.leader}肖像" style="background-position:${face%6*20}% ${Math.floor(face/6)*100/3}%"></div>`
  if(W.local(u.i)){
@@ -114,12 +115,12 @@ function guardRecord(u){
  const f=W.guardProfile(u)
  return f?`<div class="guardRecord"><b>${u.leader} · ${f.post}</b><small>${f.bio}</small></div>`:''
 }
-function islandCard(g,t,detail=false){
+function islandCard(g,t){
  if(!g)return ''
- const body=`<span class="islandSeal" aria-hidden="true">胡琏</span><span class="islandTitle">
+ const body=`${portrait(g)}<span class="islandTitle">
  <b>${g.name}</b><small>司令官 ${g.leader}　控制度 ${g.ctrl}%</small>
  <small>${G.riskLabel(g)}</small></span><span class="islandMen">${num(g.n)}<small>台北登记</small></span>`
- return detail?`<div class="islandCard">${body}</div>`:btn('islandBook',body+icon('right',13),t,'islandCard')
+ return btn('islandBook',body+icon('right',13),t,'islandCard')
 }
 function islandBook(t){
  const g=G.islandGuard(s,t)
@@ -127,15 +128,25 @@ function islandBook(t){
  const at=t??s.t
  const stage=s.end&&at===s.t?(t==null?' · 含最后抢运':' · 最后抢运前'):''
  openDialog('台海守备 · 接收名册',`<small>${G.date(at)}${stage}</small>
- ${islandCard(g,t,true)}
+ <section class="islandCard islandProfile">
+   <button class="islandArt" data-a="islandArt" aria-expanded="false" aria-label="放大胡琏立绘" title="放大胡琏立绘">
+     ${portrait(g)}${icon('plus',20)}${icon('minus',20)}
+   </button>
+   <div class="islandBio">
+     <small>${g.name}</small>
+     <div><b>${g.leader}</b> 司令官</div>
+     <div class="islandFacts"><span>控制度 <b>${g.ctrl}%</b></span><span>台北登记 <b>${num(g.n)}</b></span></div>
+     <small>${G.riskLabel(g)}</small>
+   </div>
+ </section>
  <p>撤台官兵在台北登记，由胡琏统一接收。各部正在清点人员、整补装备，不能调回大陆，不计入前线兵力。</p>
- <h4>番号沿革</h4>${islandHistory(g)}
+ <h4>番号沿革</h4>${islandHistory(g,false)}
  <h4>历批抵台 · 共 ${num(g.n)} 人</h4>
  ${g.batches.slice().reverse().map(b=>`<div class="islandBatch"><time>${G.date(b.at)}</time><span>${b.source}</span><b>${num(b.n)}</b></div>`).join('')}
  ${t!=null&&at?btn('report','查阅当周战报',s.t-at,'row'):''}`)
 }
-function islandHistory(g){
- return `<section class="service"><div>${icon('shield',17)}<b>${g.leader}部</b><span>台海守备</span></div>
+function islandHistory(g,showPortrait=true){
+ return `<section class="service"><div>${showPortrait?portrait(g):icon('shield',17)}<b>${g.leader}部</b><span>台海守备</span></div>
  ${g.changes.map(e=>`<p><time>${G.date(e.from)}</time>${e.name}</p>`).join('')}</section>`
 }
 function islandWire(g,t){
@@ -144,7 +155,7 @@ function islandWire(g,t){
  const arrival=batch?.at===t?batch.source+'转来官兵 '+num(batch.n)+' 人，已点收。':''
  if(!arrival&&!changed)return ''
  const renamed=changed&&g.changes.length>1?'本部自即日起改称'+g.name+'。':''
- return `<div class="intel-note">台北来电 · ${g.leader}<p>${renamed}${arrival}${renamed?'本部':g.name}现有 ${num(g.n)} 人，正在重组，暂不可调遣。</p></div>`
+ return `<div class="intel-note"><div class="sender">${portrait(g)}<b>台北来电 · ${g.leader}</b></div><p>${renamed}${arrival}${renamed?'本部':g.name}现有 ${num(g.n)} 人，正在重组，暂不可调遣。</p></div>`
 }
 const bar=(label,value,type='')=>`<div class="bar ${type}"><div>${label}<b>${value}</b></div><i style="--v:${value}%"></i></div>`
 const controlText=u=>'控制度 '+u.ctrl+'%'+(G.supervised(u)?'　督战微操 '+G.microControl(u)+'%':'')
@@ -1228,6 +1239,14 @@ document.addEventListener('click',e=>{
  case 'fateBook':fateBook();break
  case 'guardBook':guardBook();break
  case 'islandBook':islandBook(id===''?undefined:k);break
+ case 'islandArt':{
+   const zoom=b.getAttribute('aria-expanded')!=='true'
+   b.setAttribute('aria-expanded',String(zoom))
+   b.title=zoom?'缩小胡琏立绘':'放大胡琏立绘'
+   b.setAttribute('aria-label',b.title)
+   b.scrollIntoView({block:'nearest'})
+   break
+ }
  case 'levyBook':levyBook();break
  case 'newsBook':newsBook();break
  case 'find':pickUnit(k);if(innerWidth<790)$('#board').scrollIntoView();break
