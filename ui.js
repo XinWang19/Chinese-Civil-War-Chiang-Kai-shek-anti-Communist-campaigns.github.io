@@ -24,15 +24,19 @@ $('#crest').innerHTML=`<g fill="currentColor">${times(12,i=>`<path transform="ro
 $('#compass').innerHTML+=times(8,i=>`<g transform="rotate(${45*i}) scale(${i%2?.62:1})"><path d="M0-43L7 0H-7Z" fill="#efe0b3" stroke="currentColor"/><path d="M0-43L7 0H0Z" fill="currentColor"/></g>`)+'<circle r="4" fill="currentColor"/>'
 for(const k of ['help','menu','plus','minus','home'])$('[data-a='+k+']').innerHTML=icon(k,22)
 const storage='jf1946.v1.'
-// 只写第 1 栏。玩家已有的个人进度须经确认才替换。
-const bundled=typeof SlotOneGame==='undefined'?null:SlotOneGame
-const bundleKey=storage+'imported.'+bundled?.seed
-function offerBundle(){
- try{return !!bundled&&!localStorage.getItem(bundleKey)}catch{return false}
+// 各栏独立导入。保留第 1 栏原有的导入标记，手动保存后不再自动覆盖。
+const bundledGames=[null,
+ typeof SlotOneGame==='undefined'?null:SlotOneGame,
+ typeof SlotTwoGame==='undefined'?null:SlotTwoGame,
+ typeof SlotThreeGame==='undefined'?null:SlotThreeGame
+]
+const importKey=k=>storage+'imported.'+bundledGames[k]?.seed
+function offerBundle(k){
+ try{return !!bundledGames[k]&&!localStorage.getItem(importKey(k))}catch{return false}
 }
-function installBundle(replace=false){
- if(!offerBundle())return false
- const slot=storage+'1'
+function installBundle(k,replace=false){
+ if(!offerBundle(k))return false
+ const slot=storage+k,bundled=bundledGames[k],bundleKey=importKey(k)
  let prior
  try{
    prior=localStorage.getItem(slot)
@@ -53,13 +57,14 @@ function installBundle(replace=false){
 }
 // 旧版附带局只有在内容完全相同时才自动更新。核对期间有新的存档写入便放弃替换。
 async function offerLatestGame(){
- if(installBundle()||!offerBundle())return
+ for(const k of [1,2,3])installBundle(k)
+ if(!offerBundle(1))return
  try{
    const prior=localStorage.getItem(storage+'1')
    if(!prior||!globalThis.crypto?.subtle)return
    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prior))
    const hex=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
-   if(hex==='4a6e8bfd3a669d19745e6fcfd7773a380e92bd2a520ff734c3759a711a027ab0'&&localStorage.getItem(storage+'1')===prior)installBundle(true)
+   if(hex==='4a6e8bfd3a669d19745e6fcfd7773a380e92bd2a520ff734c3759a711a027ab0'&&localStorage.getItem(storage+'1')===prior)installBundle(1,true)
  }catch{}
 }
 offerLatestGame()
@@ -874,12 +879,18 @@ function showMenu(){
  const slots=[1,2,3].map(k=>{
    const a=read(k)
    // 不同推演可能在同一天结束，来电总数便于分辨终局档。
-   const detail=a?.end?`<br><small>${a.t} 周 · ${a.log.reduce((n,r)=>n+(r.dispatches?.length||0),0)} 封来电</small>`:''
+   let detail=''
+   if(a?.end){
+     const switched=a.log.filter(r=>r.defection&&!r.defection.peace).length
+     const executed=a.log.filter(r=>r.ruling?.ok).length
+     detail=`<br><small>${a.t} 周 · ${a.log.reduce((n,r)=>n+(r.dispatches?.length||0),0)} 封来电</small>`
+     if(switched||executed)detail+=`<br><small>自发投共 ${switched} 次 · 枪毙 ${executed} 次</small>`
+   }
    return `<div class="slot"><div>${k}　${a?G.date(a.t):'空存档'}${detail}</div>${btn('save','保存',k)}${btn('load','读取',k,'',!a)}</div>`
  }).join('')
  const backup=read('beforeRewind')
  const switchBack=backup?btn('backup',icon('rewind',18)+'<div>回档前备份<small>'+saveLabel(backup)+'</small></div><span>切换进度</span>'+icon('right',15),'','row backupLink'):''
- const incoming=offerBundle()?btn('bundle','导入随附推演 '+icon('right',15),'','row'):''
+ const incoming=[1,2,3].filter(offerBundle).map(k=>btn('bundle','导入随附推演 · 第 '+k+' 栏 '+icon('right',15),k,'row')).join('')
  openDialog('系统菜单',`<p>每周自动保存。本浏览器另有三个手动存档位。</p>${slots}${incoming}${switchBack}<p>手令判定　${online?'OpenRouter 在线 · 仅提交拟写内容':'本地中文规则'}</p>${btn('restart','重新开局','','row')}`)
 }
 function help(){
@@ -1145,10 +1156,11 @@ document.addEventListener('click',e=>{
  case 'help':help();break
  case 'menu':showMenu();break
  case 'bundle':
-   openDialog('导入随附推演',`<p>将第 ${bundled.t} 周末的推演写入第 1 栏，替换该栏旧档。第 2、3 栏、自动存档和回档前备份均保留。</p><div class="twins">${btn('menu','取消')}${btn('installBundle','替换第 1 栏','','gold')}</div>`)
+   if(!offerBundle(k))break
+   openDialog('导入随附推演',`<p>将第 ${bundledGames[k].t} 周末的推演写入第 ${k} 栏，替换该栏旧档。其他栏位、自动存档和回档前备份均保留。</p><div class="twins">${btn('menu','取消')}${btn('installBundle','替换第 '+k+' 栏',k,'gold')}</div>`)
    break
  case 'installBundle':
-   if(!installBundle(true))toast('未能导入，请检查浏览器存储空间。')
+   if(!installBundle(k,true))toast('未能导入，请检查浏览器存储空间。')
    showMenu()
    break
  case 'close':modal.close();break
