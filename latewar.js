@@ -137,18 +137,19 @@ const LateWar=((W,F)=>{
    }
    return top
  }
+ // 密报列的是不干预的概率。安抚是否奏效只检定一次，预选和结算共用此值。
+ const riskAfter=(alert,act)=>alert.risk*({trust:50,pull:55,rest:70,scan:75}[act]??100)/100
  function resolve(s,warning,o,random){
    if(!warning||(warning.who===o.uid&&o.act!=='supervise'))return
    const u=s.units[warning.who],c=C[u.loc]
    if(!u.n||u.red||u.calmUntil>s.t||u.ctrl>=70||s.red[c.id])return
    const next=c.links.find(k=>s.red[k])
    if(next==null||c.links.every(k=>s.red[k]))return
-   const rate=o.z===c.zone?({pull:.55,rest:.7,scan:.75}[o.act]??1):1
-   if(random(s)*100>=warning.risk*rate)return
+   if(random(s)*100>=riskAfter(warning,o.z===c.zone?o.act:'keep'))return
    const shared=s.units.some(v=>v!==u&&v.n&&!v.red&&v.loc===c.id)
    return {who:u.i,leader:u.leader,name:u.name,place:c.name,z:c.zone,
      reason:warning.reason,peace:u.leader==='傅作义',handover:!shared,dest:shared?C[next].name:c.name}
  }
- return {mobilize,press,quota,levyCost,moraleFloor,combatants,combatFactor,readiness,broken,power,firePlan,scatterLoss,warning,resolve}
+ return {mobilize,press,quota,levyCost,moraleFloor,combatants,combatFactor,readiness,broken,power,firePlan,scatterLoss,warning,riskAfter,resolve}
 })(typeof module!=='undefined'?require('./world'):World,typeof module!=='undefined'?require('./fronts'):Fronts)
 if(typeof module!=='undefined')module.exports=LateWar

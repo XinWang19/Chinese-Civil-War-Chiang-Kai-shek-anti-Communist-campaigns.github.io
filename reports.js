@@ -196,6 +196,133 @@ const Reports = ((W) => {
     const heavy=r.heavyLosses??(repulse(r)&&heavyLosses(r,a.t,a.undo?.seed?.[0]??0,index))
     return heavy?'共军死伤惨重。':''
   }
+  // 专报正文照录事实，战区另附一电。只随相应的战局事件出现，不能按日历预报城池得失。
+  const victoryNotes={
+    xuan:'职部先头部队到达宣化店时，友军尚在途中。此次进剿首功，请查各军报到时刻，自可明了。',
+    zhang:'张家口车站钟楼上第一面国旗，系职部所插。报社所摄照片，旗旁三人姓名另电呈报。',
+    advance:'各路捷电中，职部所克城镇有数处重列友军名下。事关官兵荣誉，恳请逐一厘正。',
+    yanIn:'职部已派专人拓取宝塔山下各处题字，随同战利品送呈。此次犁庭扫穴，陕北大局谅可底定。',
+    counter:'此次克复，职部前锋仍由上次撤出之城门入城。前案所议处分，似可准予以功抵过。'
+  }
+  const setbackNotes={
+    reversal:'前此各路伸展过速，今将突出各点一律取齐。新图所示，正合开战之初预定部署。',
+    yanOut:'前次进驻延安，旨在捣毁匪巢。此项任务早经完成，空城一座，原无久守之必要。',
+    shimen:'石门一地，往昔须我分兵守护三路。今此项负担，已移交匪方。',
+    jinan:'济垣守军牵制匪军多日，已收迟滞之效。最后一电所请增援，现可免议。',
+    jiaodong:'胶东沿海守备任务至此告一段落。今后青、烟两港情形，拟请海军在海面代为观察。',
+    jinzhou:'锦州既已停止接车，关内援军即可就近使用。兵力调度，反较从前为便。',
+    liaoshen:'关外各军久牵匪之主力，已为关内争得布防时间。若专以所余城池计其成败，殊欠公允。',
+    suxian:'徐、蚌两处今可分头作战，毋庸再受一线牵掣。至两军如何会合，容另案呈核。',
+    xuzhou:'徐州原为各路会师之地。今各路既已分头行动，自无再守会师地点之必要。',
+    pingjin:'平津两地防务均已结束。嗣后华北战况，拟由尚有电台之各部径报。',
+    river:'芜湖一段改采机动防御。前呈江防图上连续之红线，请于该处暂改虚线。',
+    nanjing:'呈请将公报原稿「南京失守」四字，改为「首都卫戍部队掩护各机关转移，任务完毕」。',
+    taiyuan:'太原孤城久守，早逾原定期限。今日城防虽告结束，前此多守之日，似应一并叙功。',
+    wuhan:'三镇防务向来苦于隔江指挥。现各部已脱离市区，江面船只不足一节，毋庸再催。',
+    shanghai:'为保全全市工商，职部不忍使繁华之区久罹炮火。撤出市区一节，拟请据此发表。',
+    northwest:'西安、兰州两处兵站业经归并。新站设于何处，俟查明两站人员下落再报。',
+    guangzhou:'前电所称「各机关均已安全撤离」，系就关防印信而言。职员到达情形，尚在查催。',
+    chongqing:'山城各机关现已化整为零，分途转进。前令各部到渝报到一节，拟请即予撤销。'
+  }
+  const fieldNotes={
+    capture:[
+      '职部入城在先，友军来电在先。叙功时请以入城时刻为准。',
+      '城头第一面军旗系何部所插，当地父老均可作证。',
+      '各路尚在会商进攻日期，职部已在城内点验仓库。',
+      '沿途父老争相引路，足见此间人心早已归附。',
+      '此番进军之速，连奉派随军采访之记者亦未及赶上。',
+      '职部所请奖旗一面，拟在新克城内举行授旗典礼。'
+    ],
+    annihilation:[
+      '此役匪军成建制就歼，实为开战以来所罕见。请准将合围经过通令各军观摩。',
+      '各路报捷虽多，最后堵口实系职部。此次首功，似已无庸再议。',
+      '俘供该部精锐尽集于此。经此一役，该匪纵能再起，亦须另招人马。',
+      '叙功名册已由专差送呈。战俘及缴获清册，因数目浩繁，容后补报。',
+      '职部请将该匪番号自敌情表内永予注销，以彰此次肃清之彻底。'
+    ],
+    defend:[
+      '匪来时漫山遍野，退时三五成群。职部拟请嘉奖第一线官兵。',
+      '据俘供，匪军闻调来此作战，沿途即有逃亡。',
+      '匪军遗尸甚多，因天色已晚，尚未逐一清点。',
+      '此次战果，前报仅就阵前所见而言。匪方抬走者，尚未计入。',
+      '各营请奖电纷至，职部已严令每连暂报一人。',
+      '据俘供，匪所恃之精锐尽折于此。三个月内，谅无力再犯。'
+    ],
+    repelled:[
+      '此次出击原在试探虚实，匪既开火，我军目的已达。',
+      '为免以有用之兵争一时之地，职部已相机停止攻击。',
+      '攻势暂告一段落，俟匪军离开工事，再与之决战。',
+      '职部有意留此一隙，诱匪出而就我。'
+    ],
+    rout:[
+      '为免守军受一城之束缚，职部已改取外线作战。',
+      '前报坚守原地，系指昨晚发电之时。今晨情形已有进步，部队已能自由转进。',
+      '此次让出市区，意在诱匪深入。诱敌一节，现已办到。',
+      '为求兵力集中，职部已主动缩短正面。原守各点，拟俟战机成熟一举恢复。',
+      '各部转进甚速，沿途联络站未及赶设。确切位置容后补报。',
+      '城防任务业经结束，职部现改负收容各部之责。',
+      '匪虽得城，亦须分兵守城。此消彼长，于我未始无利。',
+      '前方所报「退却」二字，系译电有误，应作「转进」。'
+    ],
+    scatter:[
+      '阵地仍在我手。点名未到各员，拟暂列在外服勤。',
+      '各部现采分散配置，故集合点名一时未能齐全。',
+      '防线并未缩短，惟各哨间隔较前稍宽。',
+      '官兵离队者多系外出觅食，拟俟开饭时再点一次名。'
+    ]
+  }
+  // 周末发报日期依次为 1946 至 1949 年。每项的两个数分别用于普通来电和重大战报。
+  const praise=[[28,72],[23,62],[12,38],[7,26]]
+  const soften=[[6,21],[9,29],[17,53],[32,78]]
+  function fieldTone(r,a){
+    if(r.destroyed||r.kind==='wiped')return
+    if(r.disorder==='失散')return r.loss?'scatter':undefined
+    if(r.kind==='rout'||r.kind==='repelled')return r.kind
+    if(r.disorder||a.notices?.includes('失守 · '+r.place))return
+    if(r.kind==='capture'||r.kind==='annihilation')return r.kind
+    if(r.hit>0&&['defend','sweep'].includes(r.kind))return 'defend'
+  }
+  // 历周电报按时间正序取词，不写回存档。同一周只选一件事，未抽中不再逐封重抽。
+  // 只读原报与公开的城池得失，核查、战后解密和未来战况均不改变原话。
+  function phrasing(log){
+    const result=new Map(),lastUsed=new Map()
+    for(let i=log.length-1;i>=0;i--){
+      const a=log[i],t=a.t??0,year=t<26?0:t<78?1:t<130?2:3
+      let best
+      for(const d of a.bulletins||[]){
+        const note=victoryNotes[d.id]||setbackNotes[d.id]
+        if(!note||best&&(!d.urgent||best.item.urgent))continue
+        best={item:d,note,win:!!victoryNotes[d.id],major:true}
+      }
+      if(!best){
+        const gone=new Set((a.dispatches||[]).filter(r=>r.destroyed||r.kind==='wiped').map(r=>r.who))
+        for(const r of a.dispatches||[]){
+          if(gone.has(r.who))continue
+          const tone=fieldTone(r,a)
+          if(!tone)continue
+          const win=['capture','annihilation','defend'].includes(tone)
+          const weight=Math.max(r.loss||0,r.hit||0)
+          const major=!!W.byName[r.place]?.major||tone==='annihilation'||weight>=10
+          const score=(major?100:0)+Math.min(weight,99)
+          if(!best||score>best.score)best={item:r,tone,win,major,score}
+        }
+      }
+      if(!best)continue
+      const {item,note,win,major,tone}=best
+      const seed=(a.undo?.seed?.[0]??0)^Math.imul(t+1,0x27d4eb2d)
+      const chance=(win?praise:soften)[year][+major]
+      if(sample(seed^0x6935d4cb)*100>=chance)continue
+      if(note){result.set(item,note);continue}
+      const pool=fieldNotes[tone]
+      // 近八周用过的说法暂不再用。若同类电报过密，宁可只报数字。
+      const fresh=pool.filter(line=>!lastUsed.has(line)||t-lastUsed.get(line)>8)
+      if(!fresh.length)continue
+      const line=fresh[Math.floor(sample(seed^0x314ac09b)*fresh.length)]
+      lastUsed.set(line,t)
+      result.set(item,line)
+    }
+    return result
+  }
   // 发报随机数独立于战斗。每封电文只在结算时生成一次，随存档保存。
   function weekly(s) {
     const dispatches = []
@@ -305,6 +432,6 @@ const Reports = ((W) => {
     }
     return result
   }
-  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,claim,reappearance,hasPending,audit,totals,fallen,recordedFate}
+  return {strength,mapStrength,strengthLabel,confidence,reinforce,weekly,claim,phrasing,reappearance,hasPending,audit,totals,fallen,recordedFate}
 })(typeof module!=='undefined'?require('./world'):World)
 if (typeof module !== 'undefined') module.exports = Reports

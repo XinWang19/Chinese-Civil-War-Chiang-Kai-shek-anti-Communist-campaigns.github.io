@@ -324,6 +324,7 @@ function recap(a){
  if(!a)return ''
  if(a.ruling)return a.ruling.ok?a.ruling.next+'接任'+a.ruling.name:'枪毙'+a.ruling.leader+'未遂'+(a.ruling.revolt?'，所部投共':'')
  if(a.defection)return a.defection.leader+'部 · '+(a.defection.peace?'和平改编':'自发投共')
+ if(a.appeasement?.ok)return a.appeasement.leader+'部接受安抚，四周内不自行易帜'
  if(a.review)return '核查完毕 · '+a.review.count+' 封中有 '+a.review.discrepancies+' 封不实'
  if(a.refusal)return a.refusal+'拒绝执行手令'
  if(a.crossing)return crossingBrief(a.crossing)
@@ -346,26 +347,45 @@ function recap(a){
 }
 const attachment=a=>a?.note?`<div class="attachment"><b>${a.note.office}附笺</b>${a.note.body}</div>`:''
 function warningCard(w,detail=false){
- const enough=s.stock>=G.actions.trust[2]
- const info=portrait(s.units[w.who])+`<div><b>${w.leader}部 · ${w.leader==='傅作义'?'私下议和':'自发投共风险'} ${w.risk}%</b>
- <small>${w.place} · ${enough?'安抚可稳住四周':'军需不足，可下令收缩'} ${detail?'':icon('right',12)}</small></div>`
- return `<div class="unrest">${detail?info:btn('officerFile',info,w.who,'alertOfficer')}
- ${btn('appease',enough?'拟令安抚':'拟令收缩',w.who)}</div>`
+ const u=s.units[w.who],trust=w.soft==='trust'
+ const info=portrait(u)+`<div><b>${w.leader}部 · ${w.leader==='傅作义'?'私下议和':'自发投共风险'} ${w.risk}%</b>
+ <small>${w.place} · ${w.name} ${detail?'':icon('right',12)}</small></div>`
+ const blocked=w.courtError&&(s.stock<G.actions.execute[2]?'军需不足':w.courtError)
+ const calm=`<span>${trust?'拟令安抚':'拟令收缩'} <strong>${w.softChance}%</strong></span>
+   <small>${trust?'5 军需 · 成功稳住四周':'军需不足 · 收缩免费'}</small>`
+ const court=`<span>军法从事 ${blocked?'':'<strong>'+w.courtChance+'%</strong>'}</span>
+   <small>${blocked||'4 军需 · 枪毙'+w.leader+' '+G.executionChance(u)+'%'}</small>`
+ return `<div class="unrest">
+   ${detail?'<div class="alertOfficer">'+info+'</div>':btn('officerFile',info,w.who,'alertOfficer')}
+   <div class="responseLabel">本周阻止易帜概率</div>
+   <div class="responses">${btn('appease',calm,w.who)}${btn('discipline',court,w.who,'discipline',!!blocked)}</div>
+ </div>`
 }
 const choiceIndex=b=>choice==='auto'?G.recommend(s,b):choice
 function showDecision(b){
  const index=choiceIndex(b)
- const o=index===3?custom:b?.choices[index]
+ const o=choice===3?custom:b?.choices[index]
  for(const button of panel.querySelectorAll('.options button')){
-   const active=Number(button.dataset.id)===index
+   const active=(choice===3||index<3)&&Number(button.dataset.id)===index
+   button.classList.toggle('active',active)
+   button.setAttribute('aria-pressed',String(active))
+ }
+ const w=b?.alert
+ const court=w&&o?.act==='execute'&&o.uid===w.who
+ for(const button of panel.querySelectorAll('.responses button')){
+   const active=!!(w&&(button.dataset.a==='discipline'?court:o?.act===w.soft&&o.z===w.z))
    button.classList.toggle('active',active)
    button.setAttribute('aria-pressed',String(active))
  }
  const status=$('#decisionStatus')
  const prefix=choice==='auto'?'预选 ':autoJudge?'改选 ':''
- status.textContent=o?prefix+(index===3?'手令':'ABC'[index])+' · '+o.title:autoJudge?'请改选或重新呈阅':'每周预选，等您签发'
+ const label=court?'军法':choice===3?'手令':index>=3?'密报':'ABC'[index]
+ status.textContent=o?prefix+label+' · '+o.title:autoJudge?'请改选或重新呈阅':'每周预选，等您签发'
  status.title=status.textContent
- $('#panel [data-a=commit]').disabled=!o
+ const commit=$('#panel [data-a=commit]'),automaticCourt=court&&choice==='auto'
+ commit.disabled=!o
+ commit.classList.toggle('courtSign',!!automaticCourt)
+ commit.innerHTML=icon('sign',20)+(automaticCourt?'签发军法令<span>枪毙'+w.leader:'签发军令<span>推进一周 ')+icon('right',14)+'</span>'
 }
 function setAutoJudge(e){
  autoJudge=e.target.checked
@@ -383,9 +403,9 @@ function brief(){
  const priority=autoJudge&&last&&priorityReport(last)
  const losses=lostOfficers(last)
  const summary=losses.length?losses.join('、')+'　'+what:priority&&last.bulletins?.some(d=>d.urgent)?headlines(last).join('　'):what
- const alert=G.warning(s)
+ const alert=b.alert
  const supervised=s.units.find(G.supervised)
- const options=[...b.choices,...(custom?[custom]:[])]
+ const options=[...b.choices.slice(0,3),...(custom?[custom]:[])]
  const stage=s.t>=140?2:(s.t>=85||b.z==='东北'?1:0)
  panel.innerHTML=`<div class="scene" style="background-position:center ${stage*50}%">
  <div>${btn('timeline',Fronts.phase(s.t).name+icon('right',13),'','stamp')}${b.recovery?'补训处 · 急电':b.z+'战区'+(b.campaign?' · 专电':'')}</div><h1>${b.title}</h1></div>
@@ -403,7 +423,7 @@ function brief(){
  <footer>
  <div class="decisionBar"><label><input id="autoJudge" type="checkbox" ${autoJudge?'checked':''}>${address()}全自动判断</label>
  <small id="decisionStatus" aria-live="polite"></small></div>
- ${btn('commit',icon('sign',20)+'签发军令<span>推进一周 '+icon('right',14)+'</span>','','gold',true)}</footer>`
+ ${btn('commit','','','gold',true)}</footer>`
  $('#autoJudge').onchange=setAutoJudge
  const policy=$('#scorchPolicy')
  if(policy)policy.onchange=()=>{
@@ -735,7 +755,7 @@ function forceSection(a){
  </div></details>`
  return {inline,roll,island:v.island,fallen:v.fallen}
 }
-function telegram(r,forces,a,index){
+function telegram(r,forces,a,index,postscript){
  const u=r.who==null?null:filedOfficer(r),known=s.end||r.checked!=null
  const again=R.reappearance(s,r,a,G.visible)
  const claim=R.claim(r,a,index,again)
@@ -750,18 +770,20 @@ function telegram(r,forces,a,index){
  if(known){
  const over=r.hit-r.actual.hit,short=r.actual.loss-r.loss
  const reason=[over?'虚报战果 '+people(over):'',short?'瞒报损失 '+people(short):''].filter(Boolean)
- status=reason.length?'失实':claim?'数字相符':'相符'
+ status=reason.length?'失实':(claim||postscript)?'数字相符':'相符'
  flag=reason.length?'false':'true'
  const when=r.checked==null?'战后核定':'第 '+(r.checked+1)+' 周核定'
  const note=claim&&r.kind==='annihilation'&&!again?'。击毙敌军主官一说未获证实。':''
- foot=`<div class="finding">${when} · ${reason.join('，')||(claim?'伤亡数字与原电一致':'与原电一致')}${r.actual.outcome?'。'+r.actual.outcome:''}${note}</div>`
+ foot=`<div class="finding">${when} · ${reason.join('，')||((claim||postscript)?'伤亡数字与原电一致':'与原电一致')}${r.actual.outcome?'。'+r.actual.outcome:''}${note}</div>`
  if(reason.length)foot+=`<div class="figures"><span>实际歼敌 <b>${people(r.actual.hit)}</b></span><span>实际损失 <b>${people(r.actual.loss)}</b></span></div>`
  }else{
  foot=`<div class="request">${u?btn('audit','拟令核查'+(s.units[r.who].leader===u.leader?u.leader:'该部'),r.who):''}${btn('auditZone','核查'+r.z+'全区',r.z)}</div>`
  }
  return `<article class="telegram ${flag}">
  <div class="sender">${u?portrait(u)+`<div><b>${u.leader}</b> · ${D.sender(r)}<small>发报时控制度 ${r.ctrl}%　${R.confidence(r.ctrl)}</small></div>`:'地方守备队'}<span>${status}</span></div>
- <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':action}${enemy}${remark}</p>${correction}${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
+ <p>${r.z}战区 / ${r.place}　${outcome?'<em>'+outcome+'</em>':action}${enemy}${remark}</p>
+ ${postscript?`<blockquote class="fieldNote"><b>附呈</b>${postscript}</blockquote>`:''}
+ ${correction}${body}${forces.inline(r.who,D.sender(r))}${foot}</article>`
 }
 function findings(a){
  const v=a.review
@@ -777,9 +799,10 @@ function wireDate(t){
  const cn=n=>(n<10?'':(n<20?'':digits[Math.floor(n/10)])+'十')+(n%10?digits[n%10]:'')
  return '民国'+cn(year-1911)+'年'+cn(month)+'月'+cn(day)+'日'
 }
-function bulletin(d,t){
+function bulletin(d,t,postscript){
  return `<article class="warWire"><div><span>${d.office}</span><time>${wireDate(t)}</time></div>
- <h4>${d.title}<span>${d.urgent?'特急':'专报'}</span></h4><p>${Chronicle.body(d)}</p></article>`
+ <h4>${d.title}<span>${d.urgent?'特急':'专报'}</span></h4><p>${Chronicle.body(d)}</p>
+ ${postscript?`<blockquote class="fieldNote"><b>战区附电</b>${postscript}</blockquote>`:''}</article>`
 }
 function worksReport(a){
  const repairs=a.facilities
@@ -826,6 +849,7 @@ function pursuitTelegram(a){
 }
 function report(a){
  const result=a.ruling
+ const notes=R.phrasing(s.log)
  const totals=R.totals(a,s.end)
  const dispatches=a.dispatches||[]
  const forces=forceSection(a)
@@ -842,7 +866,7 @@ function report(a){
  ${crossingTelegram(a.crossing)}
  ${pursuitTelegram(a)}
  ${fallen.length?`<article class="telegram losses"><div class="rule">军务局 · 覆没通报</div>${fallen.map(d=>rollCall(a,d)).join('')}</article>`:''}
- ${result?`<article class="telegram false ruling"><div class="sender">${portrait(filedOfficer(result))}<div><b>${result.leader}</b> · ${result.name}<small>${result.place}　签发时成功率 ${result.chance}%</small></div><span>${result.ok?'已执行':'未遂'}</span></div>
+ ${result?`<article class="telegram false ruling"><div class="sender">${portrait(filedOfficer(result))}<div><b>${result.leader}</b> · ${result.name}<small>${result.place}　枪毙成功率 ${result.chance}%${result.stayChance!=null?' · 阻止易帜 '+result.stayChance+'%':''}</small></div><span>${result.ok?'已执行':'未遂'}</span></div>
  ${result.ok?`<div class="sender">${portrait({face:result.nextFace,leader:result.next})}<div><b>${result.next}</b> · 副职接任<small>虚构主官　初始控制度 82%</small></div></div>`:''}
  <p>${result.ok?'原主官被枪毙，所部士气大跌。':result.revolt?'原主官率部投共。':'原主官留任，控制度下降 20 点。'}军法令生效时士气 ${result.before} → ${result.after}。</p>${forces.inline(result.who,result.name)}</article>`:''}
  ${a.uid!=null&&!result&&a.uid!==a.defection?.who&&!dispatches.some(d=>d.who===a.uid)?forces.inline(a.uid):''}
@@ -854,14 +878,14 @@ function report(a){
  ${levyReport(a.levies,dispatches)}
  ${a.upkeep?'<small>军需已扣除前沿守备开支 '+a.upkeep+' 点。</small>':''}
  ${!a.dispatches?'<small>旧版留档　损失 '+num(a.loss||0)+'</small>':''}
- ${(a.bulletins||[]).map(d=>bulletin(d,a.t+1)).join('')}
+ ${(a.bulletins||[]).map(d=>bulletin(d,a.t+1,notes.get(d))).join('')}
  ${findings(a)}
  ${attachment(a)}
  ${a.renames?.length?`<div class="intel-note">番号变更 · ${G.date(a.t+1)} 起${a.renames.map(x=>`<p>${x.red?'侦获':'军令'}　${x.leader}部<br>${x.from} → ${x.to}</p>`).join('')}</div>`:''}
  ${a.notices.filter(l=>!covered.has(l)).map(l=>'<p class="notice">'+l+'</p>').join('')}
  ${a.lines.map(l=>'<p>'+reportLine(l,fallen,a)+'</p>').join('')}
  ${worksReport(a)}
- ${dispatches.length?'<div class="rule">前线来电</div>'+numbers+pending+dispatches.map((r,i)=>telegram(r,forces,a,i)).join(''):''}
+ ${dispatches.length?'<div class="rule">前线来电</div>'+numbers+pending+dispatches.map((r,i)=>telegram(r,forces,a,i,notes.get(r))).join(''):''}
  ${btn('close','阅毕','','gold')}`)
 }
 function milestones(){
@@ -1007,7 +1031,7 @@ function showMenu(){
 }
 function help(){
  openDialog(address()+'手册',`<h3>一周一令</h3><p>1946 年 6 月 29 日，中原急电送到案头。你扮演${address('蒋介石')}，每周签发一道军令。各战区争用同一批兵员和军需，何处进攻、何处固守，由你决定。</p>
- <p>勾选「${address()}全自动判断」，每周会从三项部署中预选一项，点击「签发军令」才推进一周。你仍可改选或亲拟手令，下周恢复预选。要报会在军情下方标出，点击即可查阅。取消勾选后恢复手动决策。</p>
+ <p>勾选「${address()}全自动判断」后，每周从战略部署和密报处置中预选一项。点击签发才推进一周。你仍可改选或亲拟手令，下周恢复预选。要报会在军情下方标出，点击即可查阅。取消勾选后恢复手动决策。</p>
  <h4>战略与手令</h4><p>进攻、固守、收缩、整训、清查会在战区持续四周。跨区增援会从附近战区抽调部队，逐周沿己方交通线行军，最多四周，同区新方针会覆盖旧方针。将领自行调兵。其余命令即时执行。军需按控制城市每周恢复，低于 10 会影响士气和装备。</p>
  <p>可手书「华北固守」「整补东北各军」「安抚西南将领」「筹集军需」「维持部署」。每次拟一道军令，限 160 字。参谋部无法确认时不呈签。手令原文不存档。${online?'在线判定会将手令发送至 OpenRouter，须经本地和在线双方确认。':'当前使用本地中文规则。'}</p>
  <p>亲拟「东北撤军」时，各部沿己方交通线逐站撤向关内，直至撤毕或另发战区部署令。点名主官撤退时，本周只调动该部一站。签发前可暂缓，签发后请留意平津来电。</p>
@@ -1017,7 +1041,8 @@ function help(){
  <h4>合围与重建</h4><p>部队名册旁的红色数字提示退路告急的部队数。前期国军可分兵掩护最后一条退路，失守时优先撤往还有后路的友城。点击红色印章可查看当前防御加成。</p>
  <p>士气、装备低于 24 时各按现值与 24 的比例折减战力。两项合计只剩一半或更少时，该部濒临溃散，无法有效还击。失守时优先向仍有后路的友城溃退。勉强守住时约有四分之一至近一半官兵失散，计入损失。</p>
  <p>部分兵团会随战局陆续报到，需要防区内仍有通往友城的据点。历周战报可查调入记录。</p>
- <p>后期战线动摇时，前线可能自行投共或接受和平改编。密报列出本周未干预时的风险。安抚该战区可让当时在区内的各部四周内不自行倒戈。收缩、整训或清查也能降低当周风险。强行微操单独判定。</p>
+ <p>后期前线可能自行投共或接受和平改编。密报上方显示不干预的风险，两项处置显示本周阻止易帜的概率。安抚耗费 5 军需，将当周风险减半。接受安抚的部队从本周起四周内不会自行倒戈。军需不足时可免费收缩。</p>
+ <p>军法从事针对密报中的主官。即使枪毙未遂，主官也可能留队，因此阻止易帜和枪毙成功的概率不同。重建与密报同周时，自动判断优先重建。处置密报时首选安抚，只有易帜风险达到 ${G.courtPolicy.risk}% 且军法的把握至少高 ${G.courtPolicy.edge} 个百分点，才会预选军法。红色签发按钮写明主官姓名，点击即执行。手动选择仍须复核。</p>
  <p>周末驻城所有相邻陆路均被敌军控制，或城破无路可退，国军就会全军覆没。解放军可能重创后分散潜伏或转移，前线仍报全歼，核查可辨真伪。潜伏中的部队不重复判围。</p>
  <p>国军部队覆没时，军务局通报主官被击毙、被俘、投降或逃跑。主官投降时，所部已失去建制，兵员计入损失。重建时只有逃出的主官可以归队，其余由副职接任。打开历周战报中的「覆没部队主官去向」可逐条回看。</p>
  <p>兵团、军团或编制达五万人的正规部队覆没时，战区会呈文辩解。若归咎于「人海战术」，呈辩会点出敌军指挥官。标有「据推测」时，该员参战的消息尚未证实。</p>
@@ -1099,9 +1124,13 @@ function commit(){
  if(err)return toast(err)
  const u=s.units[o.uid],dest=C[o.target],warn=dest&&G.fortress(dest)
  if(o.act==='execute'){
+   // 只有密报上由自动判断预选的军法令可以一键签发。手动点选、输入及改选一律复核。
+   const alert=G.warning(s)
+   if(autoJudge&&choice==='auto'&&alert?.who===o.uid)return resolve(true)
    const refused=G.refusesOnFailure(u)
    openDialog('复核军法令',`<div class="sender">${portrait(u)}<div><b>${u.leader}</b> · ${u.name}<small>${C[u.loc].name}　控制度 ${u.ctrl}%　士气 ${u.mor}</small></div></div>
    <section class="courtOdds"><b>枪毙成功率 ${G.executionChance(u)}%</b>
+    ${alert?.who===u.i?'<p>本周阻止易帜概率 '+alert.courtChance+'%，含未遂后仍留队的情况。</p>':''}
     <p>成功后由虚构副职接任，控制度改为 82%，<em>士气 ${u.mor} → ${Math.max(0,u.mor-50)}</em>。</p>
     <p>未遂时士气下降 10 点，控制度下降 20 点。${refused?u.leader+'将拒令，仍留在国军序列。':'另有 <em>40% 概率率部投共</em>。'}</p>
    </section><small>消耗 4 军需，推进一周。四周内不能再下军法令或越级指挥。</small>
@@ -1138,16 +1167,17 @@ function resolve(force){
  if(mobile&&s.end)panel.scrollIntoView({block:'start'})
  else if(atBottom)window.scrollTo(0,document.documentElement.scrollHeight)
 }
-function appease(id){
- const alert=G.warning(s)
+function respondToWarning(id,court){
+ const b=G.briefing(s),alert=b.alert
  if(alert?.who!==id)return
- const act=s.stock>=G.actions.trust[2]?'trust':'pull'
- const index=G.briefing(s).choices.findIndex(o=>o.act===act&&o.z===alert.z)
+ const index=court?alert.courtIndex:alert.softIndex
+ const o=b.choices[index],err=G.validate(s,o)
+ if(err)return toast(err)
  modal.close();tab=0;revision++;writing=''
- custom=index<0?G.strategy(act,alert.z,(act==='trust'?'安抚':'收缩')+alert.z+'各部',act==='trust'?'稳定军心，四周内不会自行倒戈':'撤出前沿，降低本周倒戈风险'):null
- choice=index<0?3:index
+ custom=index>=3?o:null
+ choice=custom?3:index
  render()
- $('#feedback').textContent='已拟令 · '+alert.z+'战区，签发后推进一周。'
+ $('#feedback').textContent=court?'拟对'+alert.leader+'军法从事，签发前须复核。':'已拟令 · '+alert.z+'战区，签发后推进一周。'
  panel.scrollTop=panel.scrollHeight
  if(innerWidth<=790)$('footer').scrollIntoView({block:'end'})
 }
@@ -1251,7 +1281,7 @@ document.addEventListener('click',e=>{
  case 'confirmRewind':switchProgress(k);break
  case 'backup':askBackup();break
  case 'confirmBackup':switchProgress();break
- case 'appease':appease(k);break
+ case 'appease':case 'discipline':respondToWarning(k,a==='discipline');break
  case 'visitOrders':case 'officerFile':
    pickUnit(k);unitDialog(s.units[k],C[city])
    if(a==='visitOrders')modal.querySelector('.orderHeading')?.scrollIntoView({block:'start'})

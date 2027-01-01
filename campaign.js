@@ -253,13 +253,34 @@ const events={
 170:['山城空运','西南','山路上的车队首尾相接，机场催要本周的乘机名单。地方将领请求留下军官，就地整编。','ship安排空运|trust稳住各部|hold据险固守'],
 179:['冬季调度','华南','委员长，各地来电催问冬季部署。航空处报称天气稍有好转，可以加飞一趟。各部正等候您的回电。','ship增派运输机|keep各部自行处置|trust电慰全军']
 }
+// 衡量两道命令能否阻止本周易帜。军法未遂仍有留队可能，不能把枪毙成功率当作留队率。
+const revoltAfterFailure=u=>refusesOnFailure(u)?0:40
+function warning(s){
+ const w=L.warning(s)
+ if(!w)return
+ const u=s.units[w.who],court=executionOrder(u)
+ const soft=s.stock>=actions.trust[2]?'trust':'pull'
+ const softChance=(10000-Math.round(L.riskAfter(w,soft)*100))/100
+ const courtChance=(10000-(100-executionChance(u))*revoltAfterFailure(u))/100
+ return {...w,soft,softChance,courtChance,courtError:validate(s,court)}
+}
 function briefing(s){
+ const alert=warning(s),b=dispatchBrief(s,alert)
+ if(!alert)return b
+ // 密报可能与其他战区的专电同周送达。保留三项战略部署，另列缺少的处置选项。
+ const {z,who,soft}=alert
+ let softIndex=b.choices.findIndex(o=>o.z===z&&o.act===soft)
+ if(softIndex<0)softIndex=b.choices.push(strategy(soft,z,(soft==='trust'?'安抚':'收缩')+z+'各部'))-1
+ const courtIndex=b.choices.push(executionOrder(s.units[who]))-1
+ b.alert={...alert,softIndex,courtIndex}
+ return b
+}
+function dispatchBrief(s,alert){
  const wave=relief(s)
  if(wave)return wave
  const special=F.event(s)
  let entry=special||B.followup(s)||events[s.t]
  const last=s.log[0]
- const alert=L.warning(s)
  if(alert&&!entry&&last?.alarm!==alert.who){
    entry=[alert.place+'密报',alert.z,alert.name+'驻守'+alert.place+'，'+alert.reason+'。'+alert.signal,'hold守住现有阵地|trust派员安抚各部|pull撤出前沿']
  }
@@ -303,7 +324,7 @@ function briefing(s){
    choices[2]=strategy('keep',z,s.passPlan?'维持关内布防':'继续执行撤军令','沿用原令，不另调援军')
  }
  if(alert&&alert.z===z)for(const o of choices){
-   if(o.act==='trust')o.desc='提高控制度与士气，四周内不会自行倒戈'
+   if(o.act==='trust')o.desc='安抚成功后提高控制度与士气，四周内不自行易帜'
    if(o.act==='pull')o.desc='向后方转进，本周倒戈风险降低 45%'
  }
  if(!choices.some(o=>cost(o)<=s.stock))choices[2]=strategy('save',z)
@@ -350,27 +371,37 @@ function validate(s,o){
  if(o.act==='push'&&o.target!=null&&!s.red[o.target])return '该城已在我方控制下'
  return ''
 }
+// 军法会损伤士气，只有易帜风险高且军法优势明显时才预选。手动处置不受此限。
+const courtPolicy={risk:60,edge:10}
 // 以终章推演的「优先首选」为常规方针。只读当周可见军情，不试算战果或消耗随机数。
 function recommend(s,b=briefing(s)){
  if(s.end)return null
- const legal=b.choices.filter(o=>!micro(o)&&!validate(s,o))
- if(!legal.length)return null
+ const legal=b.choices.slice(0,3).filter(o=>!micro(o)&&!validate(s,o))
  const first=legal[0],find=act=>legal.find(o=>o.act===act)
- // 补训处按重建、补兵、改编的顺序呈报。最后一支部队覆没时仍要争取重建。
- if(b.recovery)return b.choices.indexOf(first)
+ // 保留补训处的重建优先级，不能因其他战区的密报错过仅有一周的补员窗口。
+ if(b.recovery&&first)return b.choices.indexOf(first)
  if(b.z==='东北'&&(s.orders.东北?.withdrawNE||s.passPlan)&&find('keep'))return b.choices.indexOf(find('keep'))
- const warn=L.warning(s)
+ const w=b.alert
+ if(w){
+   if(w.risk>=courtPolicy.risk&&w.courtChance>=w.softChance+courtPolicy.edge&&
+      !validate(s,b.choices[w.courtIndex]))return w.courtIndex
+   if(!validate(s,b.choices[w.softIndex]))return w.softIndex
+ }
+ if(!legal.length)return null
  const isolated=troops(s,b.z).some(u=>{
    const c=C[u.loc]
    return exits(s,c,false).length===1&&c.links.some(k=>s.red[k])
  })
- let pick
- if(warn?.z===b.z)pick=find('trust')||find('pull')
- if(!pick&&isolated)pick=find('pull')
+ let pick=isolated&&find('pull')
  if(!pick&&s.stock-cost(first)<10)pick=find('save')||find('keep')||find('pull')
  if(!pick&&s.t>=146)pick=find('ship')
  if(!pick&&s.t>=52&&first.act==='push')pick=find('hold')||find('pull')
  return b.choices.indexOf(pick||first)
+}
+// 离线推演等同于签发当周预选项，不对外部传入的命令免除复核。
+function stepRecommended(s){
+ const b=briefing(s),o=b.choices[recommend(s,b)]
+ return step(s,o,o?.act==='execute'&&o.uid===b.alert?.who)
 }
 function commandText(u,act,target){
  if(act==='conscript')return '在'+C[u.loc].name+'强征壮丁'
@@ -409,7 +440,7 @@ function sentence(s,u,modify){
    result.next=u.leader;result.nextFace=u.face
  }else{
    modify(u,-10,0,-20)
-   result.revolt=!refusesOnFailure(u)&&random(s)<.4
+   result.revolt=!refusesOnFailure(u)&&random(s)*100<revoltAfterFailure(u)
  }
  result.after=u.mor
  return result
@@ -436,7 +467,7 @@ function step(s,o,force=false){
  const vacating=abandonsNortheast(s,o)
  const undo=T.checkpoint(s)
  const board=T.snapshot(s,visible)
- const alert=L.warning(s)
+ const alert=warning(s)
  const lines=[],prev=count(s),before=s.stock,notices=[],acted=new Set()
  const wave=relief(s,o.rebuildId),hadArmy=live(s).length>0
  const trapped=new Map()
@@ -689,6 +720,7 @@ function step(s,o,force=false){
  acted.add(officer.i);s.lastMicro=s.t
  if(executing){
    ruling=sentence(s,officer,modify)
+   if(alert?.who===officer.i)ruling.stayChance=alert.courtChance
    notices.push(ruling.ok?ruling.leader+'被枪毙，'+ruling.next+'接任':'枪毙'+ruling.leader+'未遂')
    log(ruling.ok?officer.name+'由副职接掌，部队军心大乱。':officer.leader+'仍掌兵权，所部士气和控制度下降。')
  }else if(refused){
@@ -739,14 +771,6 @@ function step(s,o,force=false){
  }
  if(o.act==='aid')s.orders[o.z].uid=reserve(s,o.z).u.i
  if(o.act==='save'){s.stock+=15;for(const u of live(s))modify(u,-2);log('筹得军需 15，全军士气 −2。')}
- if(o.act==='trust'){
- for(const u of team){
-   modify(u,5,0,6)
-   if(s.t>=130)u.calmUntil=s.t+4
- }
- log(o.z+'各部控制度 +6，士气 +5。')
- if(s.t>=130)log('安抚所及各部，含本周在内四周内不会自行倒戈。')
- }
  if(o.act==='ship'){
  const u=(team.length?team:live(s)).sort((a,b)=>b.n-a.n)[0]
  if(u){const n=removeMen(u,6+Math.floor(s.t/25)+(grant?5:0));s.evac+=n;log(u.name+'抽调 '+n+' 千人调往台湾。')}
@@ -766,8 +790,25 @@ function step(s,o,force=false){
  }
  if(!team.length&&['trust','pull','rest','push'].includes(o.act))log(o.z+'没有机动部队，前线无法执行调令。')
  }
- // 先给本周的安抚令生效，再处理私下接洽。与强令引发的兵变分开记账。
+ // 先按周初密报检定，避免本次安抚的加成反过来令本次检定必定成功。
  const defection=!(officer?.red)&&L.resolve(s,alert,o,random)
+ let appeasement
+ if(o.act==='trust'){
+   if(alert?.z===o.z){
+     appeasement={who:alert.who,leader:alert.leader,chance:alert.softChance,ok:!defection}
+     log('安抚'+alert.leader+' · 本周阻止易帜概率 '+alert.softChance+'%。'+
+       (defection?'来使未能说服该部，安抚失败。':'该部接受安抚，暂缓私下接洽。'))
+   }
+   const loyal=troops(s,o.z).filter(u=>u.i!==defection?.who)
+   for(const u of loyal){
+     modify(u,5,0,6)
+     if(s.t>=130)u.calmUntil=s.t+4
+   }
+   if(loyal.length){
+     log(o.z+(defection?'其余各部':'各部')+'控制度 +6，士气 +5。')
+     if(s.t>=130)log('接受安抚的各部，含本周在内四周内不会自行倒戈。')
+   }
+ }
  if(defection){
    const d=defection,u=s.units[d.who]
    d.ledger=R.strength(u)
@@ -1121,6 +1162,7 @@ function step(s,o,force=false){
  if(o.uid!=null)summary.uid=o.uid
  if(refused)summary.refusal=officer.leader
  if(ruling)summary.ruling=ruling
+ if(appeasement)summary.appeasement=appeasement
  if(alert)summary.alarm=alert.who
  if(crossing)summary.crossing=crossing
  if(pursuits.length)summary.pursuits=pursuits
@@ -1169,7 +1211,7 @@ function step(s,o,force=false){
  summary.undo=undo()
  return summary
 }
-return {start,restore,retirementDue,decideRetirement,address,archive,forceReport,islandGuard,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning:L.warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
+return {start,restore,retirementDue,decideRetirement,address,archive,forceReport,islandGuard,canRewind:T.canRewind,rewind:T.rewind,date,live,visible,region,fortress,count,barrier,order,risk,riskLabel,supervised,microControl,abandonsNortheast,outsidePass,withdrawalStep,refusesOnFailure,actions,intents,briefing,recommend,courtPolicy,stepRecommended,strategy,step,validate,direct,cost,micro,troops,auditOrder,relief,surrounded,scattered,warning,executionChance,executionOrder,staffFace,northLost,conscripts,conscriptNote}
 })(typeof module!='undefined'?require('./world'):World)
 if(typeof module!='undefined')module.exports=Game
 
