@@ -9,7 +9,7 @@ const Reports = ((W) => {
   const signedBy = u => u?.face==null ? {} : {leader:u.leader,face:u.face}
   // 只读撤销番号的那一封电。旧档按当时的署名补显，不能从今天的名册倒查主官。
   function fallen(a,frame) {
-    const rows=[]
+    const rows=[],usedExcuses=new Set()
     for (const r of a?.dispatches||[]) {
       if ((!r.destroyed && r.kind!=='wiped') || r.who==null || W.pla(r.who)) continue
       const [,leader]=W.roster[r.who]
@@ -21,7 +21,7 @@ const Reports = ((W) => {
       // 旧档没有末电，限用该周末有记录的驻军，排除战后才报到的部队。空串表示当时未指责友军。
       const relief=r.relief??(a.board&&frame?.t===a.t+1&&!frame.estimated?
         reliefWire(frame,officer,W.byName[r.place],r.kind,a.undo?.seed?.[0],a):'')
-      const excuse=lossExcuse(a,r,officer.name,rows)
+      const excuse=lossExcuse(a,r,officer.name,usedExcuses)
       rows.push({...officer,fate:legacy?fate:r.fate,legacy,...(relief?{relief}:{}),...(excuse?{excuse}:{})})
     }
     return rows
@@ -70,10 +70,38 @@ const Reports = ((W) => {
     const draw=sample(seed^Math.imul(t+1,0x85ebca6b)^Math.imul(index+1,0xc2b2ae35))
     return draw<.2+.4*(100-r.ctrl)/100
   }
+  // 只认当周已具名的接战，不从今日名册、隐蔽部队或战后实数倒推。
+  const attackLine=/^(.+?)(?:由[^，]+出击|在城内发动突袭)，(攻占|未能攻下)(.+)。$/
+  // 未查明番号时的战区猜测，不能作为敌军主官重新现身的证据。
+  const suspected={东北:'林彪',华北:'聂荣臻',西北:'彭德怀',中原:'刘伯承',华东:'粟裕',华南:'林彪',西南:'刘伯承'}
+  function humanWave(a,r){
+    const city=W.byName[r.place]
+    let contact,cutoff
+    for(const line of a.lines||[]){
+      const m=line.match(attackLine)
+      if(!m)continue
+      const [,enemy,result,place]=m
+      const direct=place===r.place
+      const closed=r.kind==='wiped'&&result==='攻占'&&city?.links.includes(W.byName[place]?.id)
+      if(!direct&&!closed)continue
+      const leader=D.reportedEnemy({enemy},a.t)?.leader
+      if(!leader)continue
+      if(direct){
+        if(result==='攻占'||r.kind==='defend')return '共军'+leader+'部发动人海战术，'
+        contact=leader
+      }else cutoff=leader
+    }
+    // 入关急电和追击记录有独立的部队档案号。只取同城的记录。
+    const action=a.pursuits?.find(d=>d.place===r.place&&d.taken)||
+      (a.crossing?.place===r.place?a.crossing:null)
+    if(action&&W.pla(action.who))return '共军'+W.roster[action.who][1]+'部发动人海战术，'
+    const leader=contact||cutoff||suspected[city?.zone||r.z]
+    return leader?'据推测，系共军'+leader+'部发动的人海战术。':'共军使用人海战术，'
+  }
   // 战区为覆没呈辩。以下都是电文里的说辞，不是战场判定或核查结论。
   const excuses={
     battle:[
-      '共军使用人海战术，前队甫退，后队又至。我部弹药打尽，实非官兵作战不力。',
+      (a,r)=>humanWave(a,r)+'前队甫退，后队又至。我部弹药打尽，实非官兵作战不力。',
       '共军乘夜穿插，沿途割断电话线。突围命令送到时，最后一条出路已被封死。',
       '阵地上空浓雾不散，地面联络布板无法辨认。几次空投，粮弹多落敌手。',
       '共军冒用友军电台呼号，连发两道相反的调令。各部奉令转进，反遭分割。',
@@ -81,7 +109,7 @@ const Reports = ((W) => {
       '共军换穿我军制服，混入收容队伍。及至查明，指挥所已遭内外夹攻。'
     ],
     attack:[
-      '共军佯退诱我深入，旋以人海战术自两翼反扑。原报敌情与实况相差悬殊。',
+      (a,r)=>humanWave(a,r)+'先佯退诱我深入，再从两翼反扑。原报敌情与实况相差悬殊。',
       '向导误认岔路，前卫已与共军接火，炮队尚在数十里外，未能协同。',
       '出发前侦察机报称敌已远遁，哪知共军主力隐伏沿途，专候我军通过。'
     ],
@@ -90,7 +118,7 @@ const Reports = ((W) => {
       '粮秣车队久候不至，官兵分头觅食。待到奉令集合，已找不到原定的收容地点。'
     ]
   }
-  function lossExcuse(a,r,name,rows){
+  function lossExcuse(a,r,name,used){
     // 按当周番号或原定编制判断，不以后台实有人数泄露瞒报的损失。
     if(W.local(r.who)||(!/[兵军]团$/.test(name)&&W.roster[r.who][3]<50))return ''
     const pool=r.kind==='wear'?excuses.wear:
@@ -99,11 +127,10 @@ const Reports = ((W) => {
     const draw=sample(Math.imul((a.t??0)+1,0x85ebca6b)^Math.imul(r.who+1,0x27d4eb2d)^Math.imul((r.loss??0)+1,0xc2b2ae35))
     // 单封战报损失已达十万，优先归咎于人海战术。同周各部尽量不重复。
     const start=r.loss>=100?0:Math.floor(draw*pool.length)
-    for(let i=0;i<pool.length;i++){
-      const line=pool[(start+i)%pool.length]
-      if(!rows.some(d=>d.excuse===line))return line
-    }
-    return pool[start]
+    let line=pool[start]
+    for(let i=1;i<pool.length&&used.has(line);i++)line=pool[(start+i)%pool.length]
+    used.add(line)
+    return typeof line==='function'?line(a,r):line
   }
   // 旧怨只影响守军末电的措辞。按在任主官双向匹配，副职接任后不继承。
   const rivalries=[
@@ -153,7 +180,7 @@ const Reports = ((W) => {
          b.dispatches?.some(d=>d.kind==='annihilation'&&D.reportedEnemy(d,b.t)?.leader===leader))return b.t+1
       // 有些接战当周即告失联，没有留在下一张周初图。只认电文中能唯一辨认的番号。
       for(const line of b.lines||[]){
-        const name=line.match(/^(.+?)(?:由[^，]+出击，|在城内发动突袭，|进驻.+，当地守备撤离。$)/)?.[1]||
+        const name=line.match(attackLine)?.[1]||line.match(/^(.+?)进驻.+，当地守备撤离。$/)?.[1]||
           line.match(/^.+?守军击退潜伏的(.+)。$/)?.[1]
         if(name&&D.reportedEnemy({enemy:name},b.t)?.leader===leader)return b.t+1
       }
