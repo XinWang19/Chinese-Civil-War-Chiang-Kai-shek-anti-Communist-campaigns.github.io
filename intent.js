@@ -36,6 +36,10 @@ const places=[...W.cities.map(c=>c.name),...W.zones,...Object.values(W.atlas).fl
  '朝鲜边境','中朝边境','朝鲜','鸭绿江','关外','辽沈','平津','北京','江南','淮海','鄂西北','豫南','皖中','皖北','平汉线南段','大别山','黄河渡口','淮河渡口','豫皖','陕南','陕北','关中','苏北','苏中','沂蒙山','鲁西南','石门','大连','旅顺','旅大']
 const terms=[
  '关内 山海关 东三省 东北三省 大撤退 全员',
+ // 兵力、力度和行军方式只修饰明确的行动，不单独生成调兵令或战斗加成。
+ '重兵 重兵集团 大军 大部队 大兵团 优势兵力 绝对优势兵力 优势火力 全部兵力 兵力优势 主力部队 主力兵团 精锐 精兵 精兵强将 精锐之师 精锐部队 精锐兵力 生力军 火力',
+ '抽调 调遣 集合 汇集 动用 使用 用 派出 出动 投入 尽遣 率 率领 亲率 发动 发起 倾力 倾全力 倾尽全力 举全军之力 倾全军之力 举全国之力 倾全国之力 倾巢出动 全军出动',
+ '大举 大规模 猛烈 强力 强行 奋力 奋勇 拼死 誓死 竭力 全速 星夜 连夜 即刻 迅猛 全力地 迅速地 有序地 有计划地 有组织地 分批次 分阶段 分梯次 分头 逐次 依次 悉数 统统 安全 交替掩护',
  '驻地 当地 本城 本部 执行 实行 采取 推行 时 亲自 亲赴 亲临 强令',
  '缺额 我建议 建议 准予 同意 他们的 战区内 一下子 让他们 全力以赴 兵力不足 耗损 伤亡惨重 尽快 这里的 往回 立马 断然 彻底 以此为重 为主 眼下 马上 给咱们 再让 原计划 仓廪 守路 山路 运输机 联络网 保证 残兵 要塞 前哨 江防 城池 第一线 地带 地点 收缩一下 先行 全面展开 才能 转为 组织 由其 恢复 建立 车队',
  '将士们 战士们 战士 官兵们 北方 南方 部属 第二道 第一道 下一道 有序 本地 再次 赶快 加强防御 牢牢守住 各路大军 集中兵力 各战区 继续保持 现行 命 各级 我方 速令 调集 派遣 现命 就地 抓紧 驻扎在 现驻 不要再 原地不动',
@@ -52,17 +56,21 @@ const terms=[
 ].join(' ').split(' ')
 const words=[...new Set([...places,...terms])].sort((a,b)=>b.length-a.length)
 const vocabulary=new RegExp([...Object.values(rules).map(r=>r.source),moving.source,...words].join('|'),'gu')
+// 仅将这些固定短语视为强调语气。保留句中的「不要」「不得」等真正的否定词。
+const emphasis=/不(?:惜|计)(?:一切|任何)?(?:代价|伤亡|损失)|不顾(?:一切|伤亡|损失)|不遗余力|不分昼夜/g
 const normalize=text=>text.normalize('NFKC').replace(/\s/g,'').replace(/黑龙江省?/g,'黑龙江')
  .replace(/山海关以?内/g,'关内').replace(/撤退回/g,'撤回').replace(/撤守/g,'撤退')
  .replace(/调[回入](?=关内)/g,'撤回')
 function identify(text,t,units){
  if(typeof text!=='string'||text.length>160)return {invalid:true,act:null}
- const raw=normalize(text)
+ const raw=normalize(text).replace(emphasis,'全力')
  if(raw.length<2||raw.length>160||!/^[\p{Script=Han}0-9,。;、!]+$/u.test(raw)||/请问|是否|能否|能不能|如何|怎么|如果|假如|请教|为什么|什么|吗|呢|是不是|要不要|([\p{Script=Han}]{1,8})\1\1/u.test(raw))return {invalid:true,act:null}
  const content=D.identify(raw,t,units).rest
  const unknown=content.replace(vocabulary,'').replace(/[,。;、!]/g,'')
+ const denied=[]
  const clean=raw.replace(/(?:避开|绕[开过]|不碰)[^,。;!但是改只先而]*/g,'')
-   .replace(/不要再?|不能|不得|不准|不许|不必|禁止|(?<!大)别再?|不再|停止|取消|拒绝|勿|不(?!变|干预|动|让)/g,'#').replace(/#[^,。;、!但是改只先而]*/g,'')
+   .replace(/不要再?|不能|不得|不准|不许|不必|禁止|(?<!大)别再?|不再|停止|取消|拒绝|勿|不(?!变|干预|动|让)/g,'#')
+   .replace(/#([^,。;、!但是改只先而]*)/g,(_,part)=>{denied.push(part);return ''})
  const {people,rest,premature,enemy}=D.identify(clean,t,units)
  const cities=W.cities.filter(c=>rest.includes(c.name))
  let city=cities[0]
@@ -88,7 +96,9 @@ function identify(text,t,units){
  if(people.length&&moving.test(action))matches.push('move')
  const retreat=['pull','scorch'].includes(matches[0])&&withdrawal.test(clause)
  const crossing=retreat&&inward&&zone==='东北'
- const ambiguous=matches.length>1||people.length>1||cities.length>1||
+ // 「不要进攻，重兵进攻延安」前后抵触。「不要进攻，转入防御」仍可按后一项执行。
+ const conflict=denied.some(part=>clean.includes(part)&&rules[matches[0]]?.test(part))
+ const ambiguous=conflict||matches.length>1||people.length>1||cities.length>1||
    zones.length>1&&!(crossing&&zones.length===2&&zones.includes('华北'))||
    !!(city&&zones.length&&city.zone!==zone&&!(crossing&&city.zone==='华北'))
  const invalid=!!unknown||!clean||ambiguous||matches.length!==1||enemy||
